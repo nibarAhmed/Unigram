@@ -67,7 +67,7 @@ msbuild Telegram.slnx -restore -p:Configuration=Debug -p:Platform=x64
 .\Build.WinUI.ps1 [-Platform ARM64] [-SkipNative] [-Xaml <folder>]
 ```
 
-The standalone unit test project `Telegram.VirtualBuffer.Tests` (not part of any `.slnx`) covers decoupled Virtual Buffer logic (buffer state and cursor management, speech routing and coalescing, hotkey validation/conflicts, and link extraction):
+The standalone unit test project `Telegram.VirtualBuffer.Tests` (not part of any `.slnx`) covers decoupled Virtual Buffer logic (buffer state and cursor management, speech routing and coalescing, and hotkey validation/conflicts):
 
 ```powershell
 dotnet test Telegram.VirtualBuffer.Tests\Telegram.VirtualBuffer.Tests.csproj
@@ -85,7 +85,7 @@ dotnet test Telegram.VirtualBuffer.Tests\Telegram.VirtualBuffer.Tests.csproj --f
 - **UI is MVVM.** `ViewModels/` (a `ViewModelBase` per page) and `Views/` (pages and popups) sit on a custom navigation layer in `Navigation/`: `BootStrapper`, `NavigationService` and `WindowContext`, each with `.Uwp`/`.WinUI` halves. `Controls/` holds custom controls; their default templates are in `Themes/Generic.xaml`.
 - **Virtual Buffer** (`Telegram/VirtualBuffer/`, WinUI only) lets screen-reader users move through accounts, chats and messages with global hotkeys while the app is in the background or tray.
   - `VirtualBufferHost` is one per process, started from `Program.WinUI.cs`. It subscribes to every session's aggregator and keys its message buffers by session and chat.
-  - `VirtualBufferRouter` picks the speech output: Prism (`prism.dll`) in the background, UIA notifications in the foreground, silence when Windows is locked or when focus on the mirrored list already makes the screen reader speak.
+  - `VirtualBufferRouter` picks the speech output: Prism (`prism.dll`) in the background, UIA notifications in the foreground, silence when Windows or the app's passcode is locked.
   - Its hotkeys are `ShortcutCommand`s, so they are rebound in the normal shortcuts settings. `GlobalHotkeyManager` registers them, and `ShortcutsService` leaves them out of in-app key handling.
   - `Core/` is compiled directly into the test project: keep it free of WinUI, TDLib and app types, and put testable logic there.
   - `VirtualBuffer.targets` downloads Prism at build time against a pinned SHA256. A version bump needs new x64 and ARM64 hashes; `-p:TelegramPrismDir=<folder>` uses a local copy.
@@ -121,6 +121,10 @@ A change is verified by running the unit tests, building the WinUI app, and runn
   .\scripts\deploy-dev.ps1 -Ssh <user>@<vm-host>
   ```
   (Run from PowerShell, not Git Bash, whose `tar` breaks the archive.)
+  - Add `-Scenario <folder>` to run on the fake chats of its `scenario.json` instead of an account (`Tools\Screenshots\Sample` is one), and `-SkipBuild` to redeploy the last build. A plain deploy goes back to the VM's own profile. Extend a copy outside the repo when a flow needs more; the format is documented on `MockClient`. Sending needs the `message_text_length_max` option, without which it hangs, and a `sendMessage` entry in `responses`, without which it fails.
+  - The Virtual Buffer is off and its hotkeys are unbound by default. Turn it on under Settings > Advanced, and bind keys in the shortcuts settings or in `shortcuts.json`, in `%LOCALAPPDATA%\TelegramFZ-LLC.Windows.Debug\LocalState` on the VM (`vb_*` commands). Restart the app after editing the file.
+  - Put another app in front before testing hotkeys: in the foreground, speech goes through UIA instead of Prism. That app gets any key Unigram doesn't take, so wait for the app's window to be announced after a deploy (`asc wait`), and check focus with `NVDA+T` before pressing plain keys.
+  - `mock\requests.log` in the same folder records the requests that `responses` answered, such as the message that was really sent. A request in `mock\unhandled.log` got an error.
 - Reproduce a bug on the original code, then confirm the fix against the same failure.
 - For user-visible changes, launch the WinUI Debug build and walk the affected flow. Check narrow and wide windows, light, dark and contrast themes, and larger text or display scaling where the layout depends on them.
 - Compare matched before and after screenshots for any change in appearance: same data, window size, theme and UI state. Use a short recording when motion or timing matters. Look at the captures; there is no need to save them, and never commit them. `Tools/Screenshots/Screenshots.ps1 -Flavor WinUI -On Sandbox` captures scripted screens from fake data (`Td/MockClient.cs`) without an account.

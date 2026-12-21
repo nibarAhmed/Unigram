@@ -2,7 +2,9 @@ param(
     [string]$Ssh = 'asc@ASC-NVDA.mshome.net',
     [string]$Platform = 'x64',
     [string]$Configuration = 'Debug',
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    # A folder with a scenario.json, which Td/MockClient.cs shows in place of a Telegram account.
+    [string]$Scenario
 )
 
 $ErrorActionPreference = 'Stop'
@@ -57,6 +59,11 @@ try {
         }
     }
 
+    if ($Scenario) {
+        if (-not (Test-Path -LiteralPath (Join-Path $Scenario 'scenario.json'))) { throw "No scenario.json in $Scenario." }
+        Copy-Item -LiteralPath $Scenario -Destination (Join-Path $stageDir 'mock-scenario') -Recurse
+    }
+
     $archive = Join-Path $env:TEMP "Unigram-dev-$Platform.tgz"
     if (Test-Path $archive) { Remove-Item -LiteralPath $archive -Force }
 
@@ -83,6 +90,8 @@ Get-CimInstance Win32_Process -Filter "Name='Telegram.exe'" -ErrorAction Silentl
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep -Milliseconds 300
 New-Item -ItemType Directory -Force $dir | Out-Null
+$scenario = Join-Path $dir 'mock-scenario'
+if (Test-Path -LiteralPath $scenario) { Remove-Item -LiteralPath $scenario -Recurse -Force }
 
 foreach ($try in 1..20) {
     tar.exe -xzf $archive -C $dir
@@ -93,7 +102,15 @@ foreach ($try in 1..20) {
 Remove-Item -LiteralPath $archive -Force
 
 $launcher = Join-Path $dir 'launch-dev.ps1'
-Set-Content -LiteralPath $launcher -Encoding UTF8 -Value "& `"$exe`""
+$command = "& `"$exe`""
+if (Test-Path -LiteralPath $scenario) {
+    $mock = Join-Path $env:LOCALAPPDATA 'TelegramFZ-LLC.Windows.Debug\LocalState\mock'
+    if (Test-Path -LiteralPath $mock) { Remove-Item -LiteralPath $mock -Recurse -Force }
+    New-Item -ItemType Directory -Force $mock | Out-Null
+    Copy-Item -Path (Join-Path $scenario '*') -Destination $mock -Recurse -Force
+    $command = "`$env:UNIGRAM_MOCK = '1'; $command"
+}
+Set-Content -LiteralPath $launcher -Encoding UTF8 -Value $command
 
 $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0
