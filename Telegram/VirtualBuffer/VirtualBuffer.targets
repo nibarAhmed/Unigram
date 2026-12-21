@@ -3,6 +3,7 @@
     <VirtualBufferPrismVersion Condition="'$(VirtualBufferPrismVersion)' == ''">0.18.4</VirtualBufferPrismVersion>
     <_VirtualBufferPrismArch Condition="'$(Platform)' == 'ARM64'">arm64</_VirtualBufferPrismArch>
     <_VirtualBufferPrismArch Condition="'$(_VirtualBufferPrismArch)' == ''">x64</_VirtualBufferPrismArch>
+    <_VirtualBufferPrismExpectedSha256 Condition="'$(_VirtualBufferPrismArch)' == 'x64' and '$(VirtualBufferPrismVersion)' == '0.18.4'">623AB4D0EFB00D0CD278ED9E6C79C96B60951D285BF2BA8524CE4B718D003520</_VirtualBufferPrismExpectedSha256>
     <_VirtualBufferPrismCacheDir>$(MSBuildThisFileDirectory)..\$(BaseIntermediateOutputPath)prism\$(_VirtualBufferPrismArch)\</_VirtualBufferPrismCacheDir>
     <_VirtualBufferPrismZip>$(_VirtualBufferPrismCacheDir)prism-windows-$(_VirtualBufferPrismArch).zip</_VirtualBufferPrismZip>
     <_VirtualBufferPrismExtractDir>$(_VirtualBufferPrismCacheDir)extracted\</_VirtualBufferPrismExtractDir>
@@ -15,6 +16,11 @@
     <DownloadFile SourceUrl="https://github.com/ethindp/prism/releases/download/v$(VirtualBufferPrismVersion)/prism-windows-$(_VirtualBufferPrismArch).zip"
                   DestinationFolder="$(_VirtualBufferPrismCacheDir)"
                   SkipUnchangedFiles="true" />
+    <GetFileHash Files="$(_VirtualBufferPrismZip)" Algorithm="SHA256" Condition="'$(_VirtualBufferPrismExpectedSha256)' != ''">
+      <Output TaskParameter="Hash" PropertyName="_VirtualBufferPrismActualSha256" />
+    </GetFileHash>
+    <Error Condition="'$(_VirtualBufferPrismExpectedSha256)' != '' and '$(_VirtualBufferPrismActualSha256)' != '$(_VirtualBufferPrismExpectedSha256)'"
+           Text="SHA256 mismatch for $(_VirtualBufferPrismZip): expected $(_VirtualBufferPrismExpectedSha256), got $(_VirtualBufferPrismActualSha256)." />
     <Unzip SourceFiles="$(_VirtualBufferPrismZip)"
            DestinationFolder="$(_VirtualBufferPrismExtractDir)"
            OverwriteReadOnlyFiles="true" />

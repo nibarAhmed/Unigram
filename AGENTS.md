@@ -61,7 +61,7 @@ msbuild Telegram.slnx -restore -p:Configuration=Debug -p:Platform=x64
 .\Build.WinUI.ps1 [-Platform ARM64] [-SkipNative] [-Xaml <folder>]
 ```
 
-The unit test project `Telegram.VirtualBuffer.Tests` covers decoupled Virtual Buffer logic (buffer state and cursor management, speech routing and coalescing, hotkey validation/conflicts, and link extraction):
+The standalone unit test project `Telegram.VirtualBuffer.Tests` (not part of any `.slnx`) covers decoupled Virtual Buffer logic (buffer state and cursor management, speech routing and coalescing, hotkey validation/conflicts, and link extraction):
 
 ```powershell
 dotnet test Telegram.VirtualBuffer.Tests\Telegram.VirtualBuffer.Tests.csproj
@@ -102,9 +102,9 @@ A change is verified by running the unit tests, building the WinUI app, and runn
   - Test real behavior that can break (state machines, edge cases, routing, coalescing, hotkey conflicts, bug fixes). Skip tests for trivial constants, static markup, or mock-call mirrors.
   - Extend existing test cases/tables before adding new ones; test at the lowest layer that reproduces the failure.
   - No sleeps, no polling loops, no wall-clock `DateTime.Now` deltas, and no per-test timeouts or retries — use deterministic fake clocks/events and await completion directly.
-- **NVDA / `asc` verification:** any UI, focus, hotkey, Virtual Buffer, or speech change needs a real NVDA pass with `asc --instance asc-nvda` on `asc@ASC-NVDA.mshome.net`. Deploy and launch the WinUI Debug build in the VM's interactive desktop session with:
+- **NVDA / `asc` verification:** for screen-reader, focus, hotkey, Virtual Buffer, or speech changes when an `asc` NVDA test VM is available, deploy and launch the WinUI Debug build in the VM's interactive desktop session with:
   ```powershell
-  .\scripts\deploy-dev.ps1 -Ssh asc@ASC-NVDA.mshome.net -MockScenarioDir Tools\Screenshots\Sample
+  .\scripts\deploy-dev.ps1 -Ssh <user>@<vm-host> -MockScenarioDir Tools\Screenshots\Sample
   ```
   (Run from PowerShell, not Git Bash, whose `tar` breaks the archive. Omit `-MockScenarioDir` when testing against Telegram's test servers.)
 - Reproduce a bug on the original code, then confirm the fix against the same failure.

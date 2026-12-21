@@ -738,7 +738,7 @@ namespace Telegram.Controls.Cells
                 }
             }
 
-            var position = chat.GetPosition(chatList ?? new ChatListMain());
+            var position = chat.GetPosition(chatList);
             if (position?.IsPinned ?? false)
             {
                 builder.Append(Strings.AccDescrChatPinned);

@@ -10,6 +10,7 @@ namespace Telegram.VirtualBuffer.Tests
         [InlineData(VirtualBufferWindowState.Locked, false, false, SpeechRoute.Silent)]
         [InlineData(VirtualBufferWindowState.Foreground, true, true, SpeechRoute.Silent)]
         [InlineData(VirtualBufferWindowState.Foreground, true, false, SpeechRoute.Uia)]
+        [InlineData(VirtualBufferWindowState.Foreground, false, true, SpeechRoute.Uia)]
         [InlineData(VirtualBufferWindowState.Foreground, false, false, SpeechRoute.Uia)]
         [InlineData(VirtualBufferWindowState.Background, true, true, SpeechRoute.Prism)]
         [InlineData(VirtualBufferWindowState.Background, false, false, SpeechRoute.Prism)]

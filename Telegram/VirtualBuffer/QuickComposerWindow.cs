@@ -32,9 +32,10 @@ namespace Telegram.VirtualBuffer
         private readonly ISettingsService _settings;
         private readonly long _chatId;
         private readonly long _replyToMessageId;
-        private readonly Action _restoreForeground;
+        private readonly Action _onClosed;
         private readonly Action<string> _announceFailure;
         private bool _closing;
+        private bool _sending;
 
         public QuickComposerWindow(
             IClientService clientService,
@@ -43,14 +44,15 @@ namespace Telegram.VirtualBuffer
             string chatTitle,
             long replyToMessageId,
             string replyPreview,
-            Action restoreForeground,
+            ElementTheme theme,
+            Action onClosed,
             Action<string> announceFailure)
         {
             _clientService = clientService;
             _settings = settings;
             _chatId = chatId;
             _replyToMessageId = replyToMessageId;
-            _restoreForeground = restoreForeground;
+            _onClosed = onClosed;
             _announceFailure = announceFailure;
 
             _window = new Window
@@ -63,7 +65,8 @@ namespace Telegram.VirtualBuffer
             var root = new Grid
             {
                 Padding = new Thickness(16),
-                RowSpacing = 8
+                RowSpacing = 8,
+                RequestedTheme = theme
             };
             root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
@@ -111,6 +114,18 @@ namespace Telegram.VirtualBuffer
             _editor.FocusInput(FocusState.Programmatic);
         }
 
+        public void FocusExisting()
+        {
+            if (_closing)
+            {
+                return;
+            }
+
+            _window.Activate();
+            Win32.SetForegroundWindow(WindowContext.GetWindowHandle(_window));
+            _editor.FocusInput(FocusState.Programmatic);
+        }
+
         private void OnEditorLoaded(object sender, RoutedEventArgs e)
         {
             _editor.Loaded -= OnEditorLoaded;
@@ -148,7 +163,7 @@ namespace Telegram.VirtualBuffer
 
         private async Task SendAsync()
         {
-            if (_closing)
+            if (_closing || _sending)
             {
                 return;
             }
@@ -160,7 +175,8 @@ namespace Telegram.VirtualBuffer
                 return;
             }
 
-            CloseAndRestore();
+            _sending = true;
+            _editor.IsEnabled = false;
 
             InputMessageReplyTo replyTo = _replyToMessageId != 0
                 ? new InputMessageReplyToMessage(_replyToMessageId, null, 0, null)
@@ -168,12 +184,21 @@ namespace Telegram.VirtualBuffer
 
             var content = new InputMessageText(formatted, null, false);
             var response = await _clientService.SendAsync(new SendMessage(_chatId, null, replyTo, null, content));
+            _sending = false;
+
             if (response is Message)
             {
                 SoundEffects.Play(SoundEffect.Sent);
+                CloseAndRestore();
             }
             else
             {
+                if (!_closing)
+                {
+                    _editor.IsEnabled = true;
+                    _editor.FocusInput(FocusState.Programmatic);
+                }
+
                 _announceFailure?.Invoke(VirtualBufferStrings.MessageNotSent);
             }
         }
@@ -191,9 +216,10 @@ namespace Telegram.VirtualBuffer
 
         private void OnClosed(object sender, WindowEventArgs args)
         {
+            _closing = true;
             _window.Closed -= OnClosed;
             _editor.PreviewKeyDown -= OnEditorPreviewKeyDown;
-            _restoreForeground?.Invoke();
+            _onClosed?.Invoke();
         }
     }
 }

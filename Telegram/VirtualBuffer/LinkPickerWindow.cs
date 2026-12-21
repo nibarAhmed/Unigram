@@ -27,17 +27,18 @@ namespace Telegram.VirtualBuffer
         private readonly ListView _list;
         private readonly IReadOnlyList<ExtractedLink> _links;
         private readonly Action<ExtractedLink> _onSelected;
-        private readonly Action _restoreForeground;
+        private readonly Action _onClosed;
         private bool _closing;
 
         public LinkPickerWindow(
             IReadOnlyList<ExtractedLink> links,
+            ElementTheme theme,
             Action<ExtractedLink> onSelected,
-            Action restoreForeground)
+            Action onClosed)
         {
             _links = links;
             _onSelected = onSelected;
-            _restoreForeground = restoreForeground;
+            _onClosed = onClosed;
 
             _window = new Window
             {
@@ -48,7 +49,8 @@ namespace Telegram.VirtualBuffer
             {
                 SelectionMode = ListViewSelectionMode.Single,
                 IsItemClickEnabled = true,
-                Margin = new Thickness(12)
+                Margin = new Thickness(12),
+                RequestedTheme = theme
             };
             AutomationProperties.SetName(_list, VirtualBufferStrings.LinkPickerTitle);
 
@@ -75,6 +77,18 @@ namespace Telegram.VirtualBuffer
 
         public void Show()
         {
+            _window.Activate();
+            Win32.SetForegroundWindow(WindowContext.GetWindowHandle(_window));
+            _list.Focus(FocusState.Programmatic);
+        }
+
+        public void FocusExisting()
+        {
+            if (_closing)
+            {
+                return;
+            }
+
             _window.Activate();
             Win32.SetForegroundWindow(WindowContext.GetWindowHandle(_window));
             _list.Focus(FocusState.Programmatic);
@@ -122,10 +136,11 @@ namespace Telegram.VirtualBuffer
 
         private void OnClosed(object sender, WindowEventArgs args)
         {
+            _closing = true;
             _window.Closed -= OnClosed;
             _list.ItemClick -= OnItemClick;
             _list.PreviewKeyDown -= OnPreviewKeyDown;
-            _restoreForeground?.Invoke();
+            _onClosed?.Invoke();
         }
     }
 }

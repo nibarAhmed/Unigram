@@ -21,7 +21,7 @@ namespace Telegram.VirtualBuffer.Core
 
             if (windowState == VirtualBufferWindowState.Foreground)
             {
-                return focusOnMirroredList ? SpeechRoute.Silent : SpeechRoute.Uia;
+                return isHotkeyReply && focusOnMirroredList ? SpeechRoute.Silent : SpeechRoute.Uia;
             }
 
             return SpeechRoute.Prism;

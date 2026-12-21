@@ -46,12 +46,15 @@ try {
     New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
 
     $runtime = 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll', 'msvcp140d.dll', 'vcruntime140d.dll', 'vcruntime140_1d.dll', 'ucrtbased.dll'
-    robocopy $payloadDir $stageDir /E /XF @runtime /NFL /NDL /NJH /NJS /NP | Out-Null
+    robocopy $payloadDir $stageDir /E /NFL /NDL /NJH /NJS /NP | Out-Null
     if ($LASTEXITCODE -ge 8) { throw "robocopy failed with exit code $LASTEXITCODE." }
     foreach ($name in $runtime) {
-        $src = Join-Path $env:WINDIR "System32\$name"
-        if (Test-Path $src) {
-            Copy-Item -LiteralPath $src -Destination $stageDir -Force
+        $dst = Join-Path $stageDir $name
+        if (-not (Test-Path $dst)) {
+            $src = Join-Path $env:WINDIR "System32\$name"
+            if (Test-Path $src) {
+                Copy-Item -LiteralPath $src -Destination $dst -Force
+            }
         }
     }
 
@@ -91,7 +94,7 @@ $archive = Join-Path $HOME 'Unigram-dev.tgz'
 $exe = Join-Path $dir 'Telegram.exe'
 $useMock = __USE_MOCK__
 
-Get-Process Telegram -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -or $null -eq $_.Path } | Stop-Process -Force -PassThru | Wait-Process -ErrorAction SilentlyContinue
+Get-Process Telegram -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Stop-Process -Force -PassThru | Wait-Process -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $dir | Out-Null
 
 foreach ($try in 1..20) {
@@ -105,6 +108,7 @@ Remove-Item -LiteralPath $archive -Force
 $mockEnvPrefix = ''
 if ($useMock) {
     $mockDir = Join-Path $env:LOCALAPPDATA 'TelegramFZ-LLC.Windows.Debug\LocalState\mock'
+    if (Test-Path $mockDir) { Remove-Item -LiteralPath $mockDir -Recurse -Force }
     New-Item -ItemType Directory -Force $mockDir | Out-Null
     $mockArchive = Join-Path $HOME 'Unigram-mock.tgz'
     tar.exe -xzf $mockArchive -C $mockDir

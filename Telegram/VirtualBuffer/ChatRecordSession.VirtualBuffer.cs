@@ -50,78 +50,78 @@ namespace Telegram.Common.Recording
 
             _ = _recordQueue.Enqueue(async () =>
             {
-                var recorder = _recorder;
-                var file = _file;
-                var reader = _reader;
-
-                if (recorder == null || file == null || chat == null)
-                {
-                    tcs.TrySetResult(false);
-                    return;
-                }
-
-                if (recorder.m_mediaCapture != null)
-                {
-                    recorder.m_mediaCapture.Failed -= OnFailed;
-                }
-
-                RecordingStopped?.Invoke(this, EventArgs.Empty);
-
-                if (reader != null)
-                {
-                    try
-                    {
-                        await reader.StopAsync();
-                    }
-                    catch
-                    {
-                    }
-
-                    reader.FrameArrived -= OnAudioFrameArrived;
-                    reader.Dispose();
-                    QuantumProcessed?.Invoke(0);
-                }
-
-                var sink = _sink;
-                var waveform = Array.Empty<byte>();
-                TimeSpan duration;
-
-                if (sink != null)
-                {
-                    sink.Complete();
-                    duration = sink.Duration;
-                    waveform = GetWaveform();
-                    sink.Dispose();
-                    await recorder.StopAsync();
-                }
-                else
-                {
-                    duration = await recorder.StopAsync() ?? TimeSpan.Zero;
-                    waveform = GetWaveform();
-                }
-
-                _recorder = null;
-                _file = null;
-                _reader = null;
-                _sink = null;
-
-                if (duration.TotalMilliseconds < 700)
-                {
-                    try
-                    {
-                        await file.DeleteAsync();
-                    }
-                    catch
-                    {
-                    }
-
-                    RecordingTooShort?.Invoke(this, EventArgs.Empty);
-                    tcs.TrySetResult(false);
-                    return;
-                }
-
                 try
                 {
+                    var recorder = _recorder;
+                    var file = _file;
+                    var reader = _reader;
+
+                    if (recorder == null || file == null || chat == null)
+                    {
+                        tcs.TrySetResult(false);
+                        return;
+                    }
+
+                    if (recorder.m_mediaCapture != null)
+                    {
+                        recorder.m_mediaCapture.Failed -= OnFailed;
+                    }
+
+                    RecordingStopped?.Invoke(this, EventArgs.Empty);
+
+                    if (reader != null)
+                    {
+                        try
+                        {
+                            await reader.StopAsync();
+                        }
+                        catch
+                        {
+                        }
+
+                        reader.FrameArrived -= OnAudioFrameArrived;
+                        reader.Dispose();
+                        QuantumProcessed?.Invoke(0);
+                    }
+
+                    var sink = _sink;
+                    var waveform = Array.Empty<byte>();
+                    TimeSpan duration;
+
+                    if (sink != null)
+                    {
+                        sink.Complete();
+                        duration = sink.Duration;
+                        waveform = GetWaveform();
+                        sink.Dispose();
+                        await recorder.StopAsync();
+                    }
+                    else
+                    {
+                        duration = await recorder.StopAsync() ?? TimeSpan.Zero;
+                        waveform = GetWaveform();
+                    }
+
+                    _recorder = null;
+                    _file = null;
+                    _reader = null;
+                    _sink = null;
+
+                    if (duration.TotalMilliseconds < 700)
+                    {
+                        try
+                        {
+                            await file.DeleteAsync();
+                        }
+                        catch
+                        {
+                        }
+
+                        RecordingTooShort?.Invoke(this, EventArgs.Empty);
+                        tcs.TrySetResult(false);
+                        return;
+                    }
+
                     var voice = new InputMessageVoiceNote(
                         new InputVoiceNote(
                             new InputFileLocal(file.Path),
@@ -135,6 +135,10 @@ namespace Telegram.Common.Recording
                 }
                 catch
                 {
+                    _recorder = null;
+                    _file = null;
+                    _reader = null;
+                    _sink = null;
                     tcs.TrySetResult(false);
                 }
             });

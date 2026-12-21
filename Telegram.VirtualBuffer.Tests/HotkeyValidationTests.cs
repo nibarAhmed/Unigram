@@ -41,22 +41,24 @@ namespace Telegram.VirtualBuffer.Tests
         [Fact]
         public void LinkExtractor_HandlesUrlsTextUrlsEmails_DeduplicatesAndSkipsOutOfBounds()
         {
-            const string text = "Visit example.com, docs here, mail user@example.com, dup https://example.com";
+            const string text = "Visit example.com, docs here, mail user@example.com, dup https://example.com, redir example.org/?r=http://x";
             var entities = new[]
             {
                 new RawLinkEntity(ExtractedLinkKind.Url, 6, 11, null),
                 new RawLinkEntity(ExtractedLinkKind.TextUrl, 19, 9, "https://t.me/unigram"),
                 new RawLinkEntity(ExtractedLinkKind.Email, 35, 16, null),
                 new RawLinkEntity(ExtractedLinkKind.Url, 57, 19, null), // duplicate of https://example.com
+                new RawLinkEntity(ExtractedLinkKind.Url, 84, 23, null), // embedded :// in query string
                 new RawLinkEntity(ExtractedLinkKind.Url, 999, 5, null), // out of bounds
             };
 
             var links = LinkExtractor.Extract(text, entities);
 
-            Assert.Equal(3, links.Count);
+            Assert.Equal(4, links.Count);
             Assert.Equal(new ExtractedLink("example.com", "https://example.com", false), links[0]);
             Assert.Equal(new ExtractedLink("docs here", "https://t.me/unigram", false), links[1]);
             Assert.Equal(new ExtractedLink("user@example.com", "mailto:user@example.com", true), links[2]);
+            Assert.Equal(new ExtractedLink("example.org/?r=http://x", "https://example.org/?r=http://x", false), links[3]);
         }
     }
 }

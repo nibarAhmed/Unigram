@@ -214,11 +214,16 @@ namespace Telegram.VirtualBuffer.Core
                 return new(VirtualBufferNavStatus.Empty, 0, -1, 0);
             }
 
+            if (hasMoreOlderHistory)
+            {
+                return new(VirtualBufferNavStatus.NeedOlderHistory, orderedOldestFirst[0], 0, orderedOldestFirst.Count);
+            }
+
             long currentId = GetCursorMessageId(chatId);
             bool alreadyFirst = currentId == orderedOldestFirst[0];
             _cursorMessageByChat[(ActiveSessionId, chatId)] = orderedOldestFirst[0];
             return new(
-                alreadyFirst && !hasMoreOlderHistory ? VirtualBufferNavStatus.BoundaryTop : VirtualBufferNavStatus.Moved,
+                alreadyFirst ? VirtualBufferNavStatus.BoundaryTop : VirtualBufferNavStatus.Moved,
                 orderedOldestFirst[0],
                 0,
                 orderedOldestFirst.Count);
@@ -240,6 +245,18 @@ namespace Telegram.VirtualBuffer.Core
                 orderedOldestFirst[last],
                 last,
                 orderedOldestFirst.Count);
+        }
+
+        public bool ReplaceCursorMessageId(int sessionId, long chatId, long oldMessageId, long newMessageId)
+        {
+            var key = (sessionId, chatId);
+            if (_cursorMessageByChat.TryGetValue(key, out long currentId) && currentId == oldMessageId)
+            {
+                _cursorMessageByChat[key] = newMessageId;
+                return true;
+            }
+
+            return false;
         }
 
         public long RevalidateCursorAfterDeletion(

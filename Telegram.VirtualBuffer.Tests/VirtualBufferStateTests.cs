@@ -91,6 +91,15 @@ namespace Telegram.VirtualBuffer.Tests
             var atTop = state.StepMessage(100, loaded, -1, hasMoreOlderHistory: false);
             Assert.Equal(VirtualBufferNavStatus.BoundaryTop, atTop.Status);
             Assert.Equal(10, atTop.Value);
+
+            // FirstMessage also requests older history while more is available.
+            var firstNeedsMore = state.FirstMessage(100, loaded, hasMoreOlderHistory: true);
+            Assert.Equal(VirtualBufferNavStatus.NeedOlderHistory, firstNeedsMore.Status);
+            Assert.Equal(10, firstNeedsMore.Value);
+
+            var firstAtTop = state.FirstMessage(100, loaded, hasMoreOlderHistory: false);
+            Assert.Equal(VirtualBufferNavStatus.BoundaryTop, firstAtTop.Status);
+            Assert.Equal(10, firstAtTop.Value);
         }
 
         [Fact]
@@ -114,9 +123,20 @@ namespace Telegram.VirtualBuffer.Tests
             Assert.Equal(10, fallbackCursor);
             Assert.Equal(10, state.GetCursorMessageId(100));
 
+            // Replacing temporary message ID updates cursor in place.
+            Assert.True(state.ReplaceCursorMessageId(1, 100, 10, 1000));
+            Assert.Equal(1000, state.GetCursorMessageId(100));
+            Assert.False(state.ReplaceCursorMessageId(1, 100, 999, 2000));
+
             // Deleting last remaining message clears cursor.
-            long cleared = state.RevalidateCursorAfterDeletion(1, 100, new long[] { 10 }, new HashSet<long> { 10 });
+            long cleared = state.RevalidateCursorAfterDeletion(1, 100, new long[] { 1000 }, new HashSet<long> { 1000 });
             Assert.Equal(0, cleared);
+            Assert.Equal(0, state.GetCursorMessageId(100));
+
+            // Deleting all messages in a multi-message list also clears cursor.
+            state.SyncFocusedMessage(1, 100, 50);
+            long clearedAll = state.RevalidateCursorAfterDeletion(1, 100, new long[] { 40, 50, 60 }, new HashSet<long> { 40, 50, 60 });
+            Assert.Equal(0, clearedAll);
             Assert.Equal(0, state.GetCursorMessageId(100));
         }
     }

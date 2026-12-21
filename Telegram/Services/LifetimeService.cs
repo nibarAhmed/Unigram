@@ -95,6 +95,8 @@ namespace Telegram.Services
 
         public static LifetimeService Current => _instance;
 
+        public event EventHandler SessionsChanged;
+
         public int Count => _sessions.Count;
 
         private ISession Build(int id, bool active)
@@ -266,6 +268,7 @@ namespace Telegram.Services
                 ActiveItem = session;
             }
 
+            SessionsChanged?.Invoke(this, EventArgs.Empty);
             return session;
         }
 
@@ -325,6 +328,7 @@ namespace Telegram.Services
 
             _sessions.Remove(item.Id);
             _network.Detach(item.ClientService);
+            SessionsChanged?.Invoke(this, EventArgs.Empty);
 
             item.Aggregator.Unsubscribe(item);
 

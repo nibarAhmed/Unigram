@@ -91,13 +91,6 @@ namespace Telegram.VirtualBuffer
             {
                 _thread.Join(TimeSpan.FromSeconds(2));
             }
-
-            _queue.Dispose();
-
-            if (_selfHandle.IsAllocated)
-            {
-                _selfHandle.Free();
-            }
         }
 
         [UnmanagedCallersOnly(CallConvs = [typeof(CallConvCdecl)])]
@@ -203,6 +196,13 @@ namespace Telegram.VirtualBuffer
                 {
                     PrismNative.Shutdown(ctx);
                 }
+
+                if (_selfHandle.IsAllocated)
+                {
+                    _selfHandle.Free();
+                }
+
+                _queue.Dispose();
 
                 if (comInit)
                 {

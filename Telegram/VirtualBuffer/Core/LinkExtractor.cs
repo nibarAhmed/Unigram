@@ -92,12 +92,37 @@ namespace Telegram.VirtualBuffer.Core
 
         private static string EnsureScheme(string url)
         {
-            if (url.Contains("://", StringComparison.Ordinal) || url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase))
+            if (url.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase) || HasUriScheme(url))
             {
                 return url;
             }
 
             return "https://" + url;
+        }
+
+        private static bool HasUriScheme(string url)
+        {
+            int sep = url.IndexOf("://", StringComparison.Ordinal);
+            if (sep <= 0)
+            {
+                return false;
+            }
+
+            if (!char.IsLetter(url[0]))
+            {
+                return false;
+            }
+
+            for (int i = 1; i < sep; i++)
+            {
+                char c = url[i];
+                if (!char.IsLetterOrDigit(c) && c != '+' && c != '-' && c != '.')
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
     }
 }

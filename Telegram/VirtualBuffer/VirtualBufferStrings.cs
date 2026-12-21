@@ -59,12 +59,16 @@ namespace Telegram.VirtualBuffer
         public const string PlaybackPaused = "Paused";
         public const string PlaybackPlaying = "Playing";
         public const string RecordingStarted = "Recording";
+        public const string RecordingFailed = "Could not start recording";
         public const string RecordingPaused = "Recording paused";
         public const string RecordingResumed = "Recording resumed";
         public const string RecordingSent = "Voice message sent";
         public const string RecordingDiscarded = "Recording discarded";
         public const string RecordingBlockedByCall = "Cannot record during a call";
         public const string NotRecording = "Not recording";
+        public const string AccountFallbackFormat = "Account {0}";
+        public const string AccountChatsFormat = "{0}{1}, {2} chats{3}";
+        public const string PlaybackSpeedFormat = "{0:0.#}x";
         public const string NoActiveCall = "No active call";
         public const string CallAccepted = "Call accepted";
         public const string CallEnded = "Call ended";

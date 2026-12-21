@@ -33,6 +33,11 @@ namespace Telegram.VirtualBuffer
 
         public const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
         public const uint WINEVENT_OUTOFCONTEXT = 0x0000;
+        public const int WTS_CURRENT_SESSION = -1;
+        public const int WTSSessionInfoEx = 25;
+        public const int WTS_SESSIONSTATE_LOCK = 0;
+        public const int SW_MINIMIZE = 6;
+        public const int SW_RESTORE = 9;
 
         [LibraryImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
@@ -49,6 +54,18 @@ namespace Telegram.VirtualBuffer
         [LibraryImport("wtsapi32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         public static partial bool WTSUnRegisterSessionNotification(IntPtr hWnd);
+
+        [LibraryImport("wtsapi32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static partial bool WTSQuerySessionInformationW(
+            IntPtr hServer,
+            int sessionId,
+            int wtsInfoClass,
+            out IntPtr ppBuffer,
+            out uint pBytesReturned);
+
+        [LibraryImport("wtsapi32.dll")]
+        public static partial void WTSFreeMemory(IntPtr pMemory);
 
         [LibraryImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
@@ -103,7 +120,47 @@ namespace Telegram.VirtualBuffer
                     VirtualBufferWin32.WINEVENT_OUTOFCONTEXT);
             }
 
+            _isLocked = QueryInitialLockState();
             CaptureCurrentForegroundIfExternal();
+        }
+
+        private static bool QueryInitialLockState()
+        {
+            // WTSINFOEX has Level (4 bytes) + 4 bytes alignment padding before WTSINFOEX_LEVEL1
+            // (SessionId at +8, SessionState at +12, SessionFlags at +16).
+            if (!VirtualBufferWin32.WTSQuerySessionInformationW(
+                IntPtr.Zero,
+                VirtualBufferWin32.WTS_CURRENT_SESSION,
+                VirtualBufferWin32.WTSSessionInfoEx,
+                out IntPtr buffer,
+                out uint bytesReturned))
+            {
+                return false;
+            }
+
+            try
+            {
+                if (buffer == IntPtr.Zero || bytesReturned < 20)
+                {
+                    return false;
+                }
+
+                int level = Marshal.ReadInt32(buffer, 0);
+                if (level != 1)
+                {
+                    return false;
+                }
+
+                int sessionFlags = Marshal.ReadInt32(buffer, 16);
+                return sessionFlags == VirtualBufferWin32.WTS_SESSIONSTATE_LOCK;
+            }
+            finally
+            {
+                if (buffer != IntPtr.Zero)
+                {
+                    VirtualBufferWin32.WTSFreeMemory(buffer);
+                }
+            }
         }
 
         public IReadOnlyList<VirtualBufferHotkeySpec> ApplyBindings(IEnumerable<VirtualBufferHotkeySpec> specs)
@@ -140,13 +197,23 @@ namespace Telegram.VirtualBuffer
             _registered.Clear();
         }
 
-        public void RestorePreviousForeground()
+        public IntPtr CaptureCurrentForeground()
         {
-            var hwnd = _lastExternalForegroundHwnd;
+            var hwnd = Win32.GetForegroundWindow();
+            return hwnd != IntPtr.Zero ? hwnd : _lastExternalForegroundHwnd;
+        }
+
+        public static void RestoreForeground(IntPtr hwnd)
+        {
             if (hwnd != IntPtr.Zero && Win32.IsWindowVisible(hwnd))
             {
                 Win32.SetForegroundWindow(hwnd);
             }
+        }
+
+        public void RestorePreviousForeground()
+        {
+            RestoreForeground(_lastExternalForegroundHwnd);
         }
 
         public void CaptureCurrentForegroundIfExternal()
@@ -202,8 +269,6 @@ namespace Telegram.VirtualBuffer
                     VirtualBufferWin32.WTS_CONSOLE_DISCONNECT => true,
                     VirtualBufferWin32.WTS_REMOTE_DISCONNECT => true,
                     VirtualBufferWin32.WTS_SESSION_UNLOCK => false,
-                    VirtualBufferWin32.WTS_CONSOLE_CONNECT => false,
-                    VirtualBufferWin32.WTS_REMOTE_CONNECT => false,
                     _ => null
                 };
 
