@@ -6,21 +6,12 @@ namespace Telegram.VirtualBuffer.Tests
     public sealed class SpeechRoutingAndCoalescingTests
     {
         [Theory]
-        [InlineData(VirtualBufferWindowState.Locked, true, false, SpeechRoute.Silent)]
-        [InlineData(VirtualBufferWindowState.Locked, false, false, SpeechRoute.Silent)]
-        [InlineData(VirtualBufferWindowState.Foreground, true, true, SpeechRoute.Silent)]
-        [InlineData(VirtualBufferWindowState.Foreground, true, false, SpeechRoute.Uia)]
-        [InlineData(VirtualBufferWindowState.Foreground, false, true, SpeechRoute.Uia)]
-        [InlineData(VirtualBufferWindowState.Foreground, false, false, SpeechRoute.Uia)]
-        [InlineData(VirtualBufferWindowState.Background, true, true, SpeechRoute.Prism)]
-        [InlineData(VirtualBufferWindowState.Background, false, false, SpeechRoute.Prism)]
-        public void RouteSpeech_FollowsWindowStateAndMirroredFocus(
-            VirtualBufferWindowState windowState,
-            bool isHotkeyReply,
-            bool focusOnMirroredList,
-            SpeechRoute expected)
+        [InlineData(VirtualBufferWindowState.Locked, SpeechRoute.Silent)]
+        [InlineData(VirtualBufferWindowState.Foreground, SpeechRoute.Uia)]
+        [InlineData(VirtualBufferWindowState.Background, SpeechRoute.Prism)]
+        public void RouteSpeech_FollowsWindowState(VirtualBufferWindowState windowState, SpeechRoute expected)
         {
-            Assert.Equal(expected, VirtualBufferRouter.RouteSpeech(windowState, isHotkeyReply, focusOnMirroredList));
+            Assert.Equal(expected, VirtualBufferRouter.RouteSpeech(windowState));
         }
 
         [Theory]

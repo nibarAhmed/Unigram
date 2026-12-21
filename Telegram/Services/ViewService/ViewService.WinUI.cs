@@ -135,7 +135,7 @@ namespace Telegram.Services
                 window.AppWindow.SetPresenter(AppWindowPresenterKind.FullScreen);
             }
 
-            var context = new WindowContext(window);
+            var context = new WindowContext(window, secondary: true);
             BootStrapper.Current.WatchActivation(context);
 
             // The presenter replaces the size asked for with one of its own.

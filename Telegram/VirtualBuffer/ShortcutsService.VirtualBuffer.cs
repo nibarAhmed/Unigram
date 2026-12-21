@@ -99,7 +99,7 @@ namespace Telegram.Services
                 return;
             }
 
-            var items = new ShortcutList(VirtualBufferStrings.ShortcutCategory);
+            var items = new ShortcutList(Strings.VirtualBuffer);
             foreach (var command in _virtualBufferCommands)
             {
                 items.Add(new ShortcutInfo(GetShortcut(command), command));
@@ -157,29 +157,29 @@ namespace Telegram.Services
         {
             return command switch
             {
-                ShortcutCommand.VirtualBufferPrevAccount => VirtualBufferStrings.CmdPrevAccount,
-                ShortcutCommand.VirtualBufferNextAccount => VirtualBufferStrings.CmdNextAccount,
-                ShortcutCommand.VirtualBufferPrevChat => VirtualBufferStrings.CmdPrevChat,
-                ShortcutCommand.VirtualBufferNextChat => VirtualBufferStrings.CmdNextChat,
-                ShortcutCommand.VirtualBufferFirstChat => VirtualBufferStrings.CmdFirstChat,
-                ShortcutCommand.VirtualBufferLastChat => VirtualBufferStrings.CmdLastChat,
-                ShortcutCommand.VirtualBufferPrevMessage => VirtualBufferStrings.CmdPrevMessage,
-                ShortcutCommand.VirtualBufferNextMessage => VirtualBufferStrings.CmdNextMessage,
-                ShortcutCommand.VirtualBufferFirstMessage => VirtualBufferStrings.CmdFirstMessage,
-                ShortcutCommand.VirtualBufferLastMessage => VirtualBufferStrings.CmdLastMessage,
-                ShortcutCommand.VirtualBufferQuickCompose => VirtualBufferStrings.CmdQuickCompose,
-                ShortcutCommand.VirtualBufferQuickReply => VirtualBufferStrings.CmdQuickReply,
-                ShortcutCommand.VirtualBufferOpenLink => VirtualBufferStrings.CmdOpenLink,
-                ShortcutCommand.VirtualBufferPlayPause => VirtualBufferStrings.CmdPlayPause,
-                ShortcutCommand.VirtualBufferCycleSpeed => VirtualBufferStrings.CmdCycleSpeed,
-                ShortcutCommand.VirtualBufferRecordPauseResume => VirtualBufferStrings.CmdRecordPauseResume,
-                ShortcutCommand.VirtualBufferSendRecording => VirtualBufferStrings.CmdSendRecording,
-                ShortcutCommand.VirtualBufferDiscardRecording => VirtualBufferStrings.CmdDiscardRecording,
-                ShortcutCommand.VirtualBufferAcceptCall => VirtualBufferStrings.CmdAcceptCall,
-                ShortcutCommand.VirtualBufferHangUpCall => VirtualBufferStrings.CmdHangUpCall,
-                ShortcutCommand.VirtualBufferMuteCall => VirtualBufferStrings.CmdMuteCall,
-                ShortcutCommand.VirtualBufferShowWindow => VirtualBufferStrings.CmdShowWindow,
-                ShortcutCommand.VirtualBufferCycleNotificationMode => VirtualBufferStrings.CmdCycleNotificationMode,
+                ShortcutCommand.VirtualBufferPrevAccount => Strings.VirtualBufferPrevAccountCommand,
+                ShortcutCommand.VirtualBufferNextAccount => Strings.VirtualBufferNextAccountCommand,
+                ShortcutCommand.VirtualBufferPrevChat => Strings.ShortcutCommandChatPrevious,
+                ShortcutCommand.VirtualBufferNextChat => Strings.ShortcutCommandChatNext,
+                ShortcutCommand.VirtualBufferFirstChat => Strings.ShortcutCommandChatFirst,
+                ShortcutCommand.VirtualBufferLastChat => Strings.ShortcutCommandChatLast,
+                ShortcutCommand.VirtualBufferPrevMessage => Strings.VirtualBufferPrevMessageCommand,
+                ShortcutCommand.VirtualBufferNextMessage => Strings.VirtualBufferNextMessageCommand,
+                ShortcutCommand.VirtualBufferFirstMessage => Strings.VirtualBufferFirstMessageCommand,
+                ShortcutCommand.VirtualBufferLastMessage => Strings.VirtualBufferLastMessageCommand,
+                ShortcutCommand.VirtualBufferQuickCompose => Strings.VirtualBufferQuickCompose,
+                ShortcutCommand.VirtualBufferQuickReply => Strings.VirtualBufferQuickReply,
+                ShortcutCommand.VirtualBufferOpenLink => Strings.OpenUrlTitle,
+                ShortcutCommand.VirtualBufferPlayPause => Strings.VirtualBufferPlayPauseCommand,
+                ShortcutCommand.VirtualBufferCycleSpeed => Strings.VirtualBufferCycleSpeedCommand,
+                ShortcutCommand.VirtualBufferRecordPauseResume => Strings.VirtualBufferRecordPauseResumeCommand,
+                ShortcutCommand.VirtualBufferSendRecording => Strings.VirtualBufferSendRecordingCommand,
+                ShortcutCommand.VirtualBufferDiscardRecording => Strings.VirtualBufferDiscardRecordingCommand,
+                ShortcutCommand.VirtualBufferAcceptCall => Strings.ShortcutCommandCallAccept,
+                ShortcutCommand.VirtualBufferHangUpCall => Strings.VirtualBufferHangUpCallCommand,
+                ShortcutCommand.VirtualBufferMuteCall => Strings.VirtualBufferMuteCallCommand,
+                ShortcutCommand.VirtualBufferShowWindow => Strings.VirtualBufferShowWindowCommand,
+                ShortcutCommand.VirtualBufferCycleNotificationMode => Strings.VirtualBufferCycleNotificationModeCommand,
                 _ => null
             };
         }

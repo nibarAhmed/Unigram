@@ -1037,7 +1037,7 @@ namespace Telegram.ViewModels
             return await SendMessageAsync(function);
         }
 
-        protected async Task<Object> SendMessageAsync(Function function)
+        protected virtual async Task<Object> SendMessageAsync(Function function)
         {
             var response = await ClientService.SendAsync(function);
             if (response is Error error)

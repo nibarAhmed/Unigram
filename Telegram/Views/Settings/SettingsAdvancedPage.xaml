@@ -21,7 +21,7 @@
 
                     <controls:SettingsButton x:Name="VirtualBuffer"
                                              x:Load="False"
-                                             Content="Virtual buffer"
+                                             Content="{CustomResource VirtualBuffer}"
                                              Click="VirtualBuffer_Click"
                                              Glyph="&#xE7F5;" />
                 </controls:HeaderedControl>

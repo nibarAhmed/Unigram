@@ -12,72 +12,86 @@
                       VerticalScrollBarVisibility="Auto"
                       VerticalScrollMode="Auto">
             <controls:SettingsPanel>
-                <controls:HeaderedControl x:Name="MainSection">
+                <controls:HeaderedControl Footer="{CustomResource VirtualBufferSettingsFooter}"
+                                          Header="{CustomResource VirtualBuffer}">
                     <CheckBox x:Name="EnableCheckBox"
+                              Content="{CustomResource VirtualBufferEnableToggle}"
                               Checked="EnableCheckBox_Changed"
                               Unchecked="EnableCheckBox_Changed"
                               Style="{StaticResource SettingsCheckBoxStyle}" />
 
                     <CheckBox x:Name="ShowNotificationsCheckBox"
+                              Content="{CustomResource VirtualBufferShowNotificationsToggle}"
                               Checked="ShowNotificationsCheckBox_Changed"
                               Unchecked="ShowNotificationsCheckBox_Changed"
                               Style="{StaticResource SettingsCheckBoxStyle}" />
 
                     <CheckBox x:Name="SpeakActionsCheckBox"
+                              Content="{CustomResource VirtualBufferSpeakChatActionsToggle}"
                               Checked="SpeakActionsCheckBox_Changed"
                               Unchecked="SpeakActionsCheckBox_Changed"
                               Style="{StaticResource SettingsCheckBoxStyle}" />
                 </controls:HeaderedControl>
 
-                <controls:HeaderedControl x:Name="SpeechModeSection">
+                <controls:HeaderedControl Header="{CustomResource VirtualBufferSpeechModeLabel}">
                     <ComboBox x:Name="SpeechModeComboBox"
                               SelectionChanged="SpeechModeComboBox_SelectionChanged"
                               HorizontalAlignment="Stretch"
                               Margin="16,8" />
                 </controls:HeaderedControl>
 
-                <controls:HeaderedControl x:Name="ChatFormatSection">
+                <controls:HeaderedControl Footer="{CustomResource VirtualBufferChatFormatFooter}"
+                                          Header="{CustomResource VirtualBufferChatFormatHeader}">
                     <CheckBox x:Name="UseUnigramChatFormatCheckBox"
+                              Content="{CustomResource VirtualBufferUseUnigramChatFormatToggle}"
                               Checked="UseUnigramChatFormatCheckBox_Changed"
                               Unchecked="UseUnigramChatFormatCheckBox_Changed"
                               Style="{StaticResource SettingsCheckBoxStyle}" />
 
                     <CheckBox x:Name="ChatPartTypeCheckBox"
+                              Content="{CustomResource VirtualBufferChatPartType}"
                               Checked="ChatPartCheckBox_Changed"
                               Unchecked="ChatPartCheckBox_Changed"
                               Style="{StaticResource SettingsCheckBoxStyle}" />
 
                     <CheckBox x:Name="ChatPartUnreadCheckBox"
+                              Content="{CustomResource VirtualBufferChatPartUnread}"
                               Checked="ChatPartCheckBox_Changed"
                               Unchecked="ChatPartCheckBox_Changed"
                               Style="{StaticResource SettingsCheckBoxStyle}" />
 
                     <CheckBox x:Name="ChatPartMentionsCheckBox"
+                              Content="{CustomResource VirtualBufferChatPartMentions}"
                               Checked="ChatPartCheckBox_Changed"
                               Unchecked="ChatPartCheckBox_Changed"
                               Style="{StaticResource SettingsCheckBoxStyle}" />
 
                     <CheckBox x:Name="ChatPartMutedCheckBox"
+                              Content="{CustomResource VirtualBufferChatPartMuted}"
                               Checked="ChatPartCheckBox_Changed"
                               Unchecked="ChatPartCheckBox_Changed"
                               Style="{StaticResource SettingsCheckBoxStyle}" />
 
                     <CheckBox x:Name="ChatPartPinnedCheckBox"
+                              Content="{CustomResource VirtualBufferChatPartPinned}"
                               Checked="ChatPartCheckBox_Changed"
                               Unchecked="ChatPartCheckBox_Changed"
                               Style="{StaticResource SettingsCheckBoxStyle}" />
 
                     <CheckBox x:Name="ChatPartDraftCheckBox"
+                              Content="{CustomResource VirtualBufferChatPartDraft}"
                               Checked="ChatPartCheckBox_Changed"
                               Unchecked="ChatPartCheckBox_Changed"
                               Style="{StaticResource SettingsCheckBoxStyle}" />
 
                     <CheckBox x:Name="ChatPartLastMessageCheckBox"
+                              Content="{CustomResource VirtualBufferChatPartLastMessage}"
                               Checked="ChatPartCheckBox_Changed"
                               Unchecked="ChatPartCheckBox_Changed"
                               Style="{StaticResource SettingsCheckBoxStyle}" />
 
                     <CheckBox x:Name="ChatPartTimeCheckBox"
+                              Content="{CustomResource VirtualBufferChatPartTime}"
                               Checked="ChatPartCheckBox_Changed"
                               Unchecked="ChatPartCheckBox_Changed"
                               Style="{StaticResource SettingsCheckBoxStyle}" />
@@ -85,6 +99,7 @@
 
                 <controls:HeaderedControl>
                     <controls:SettingsButton x:Name="ShortcutsButton"
+                                             Content="{CustomResource VirtualBufferConfigureShortcuts}"
                                              Click="ShortcutsButton_Click"
                                              Glyph="&#xF78F;" />
                 </controls:HeaderedControl>

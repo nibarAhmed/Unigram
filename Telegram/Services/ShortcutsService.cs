@@ -500,25 +500,13 @@ namespace Telegram.Services
             if (_commands.TryGetValue(shortcut, out var value))
             {
 #if WINUI3
-                List<ShortcutCommand> local = null;
-                foreach (var cmd in value)
-                {
-                    if (!IsGlobalCommand(cmd))
-                    {
-                        local ??= new List<ShortcutCommand>(value.Count);
-                        local.Add(cmd);
-                    }
-                }
-
-                if (local == null || local.Count == 0)
+                value = value.FindAll(command => !IsGlobalCommand(command));
+                if (value.Count == 0)
                 {
                     return null;
                 }
-
-                return new InvokedShortcut(modifiers, key, local);
-#else
-                return new InvokedShortcut(modifiers, key, value);
 #endif
+                return new InvokedShortcut(modifiers, key, value);
             }
 
             return null;
@@ -556,6 +544,7 @@ namespace Telegram.Services
                 return false;
             }
 #if WINUI3
+            // Screen readers use these as their own modifier key.
             if (key is VirtualKey.Insert or VirtualKey.CapitalLock)
             {
                 shortcut = null;
@@ -717,9 +706,6 @@ namespace Telegram.Services
             Add(shortcut, command);
 
             await SaveCustomAsync();
-#if WINUI3
-            RaiseGlobalBindingsChanged();
-#endif
         }
 
         public async Task UnbindAsync(ShortcutCommand command)
@@ -727,9 +713,6 @@ namespace Telegram.Services
             Remove(command);
 
             await SaveCustomAsync();
-#if WINUI3
-            RaiseGlobalBindingsChanged();
-#endif
         }
 
         public async Task ResetAsync(ShortcutCommand command)
@@ -745,9 +728,6 @@ namespace Telegram.Services
             }
 
             await SaveCustomAsync();
-#if WINUI3
-            RaiseGlobalBindingsChanged();
-#endif
         }
 
         public async Task ResetAllAsync()
@@ -978,9 +958,6 @@ namespace Telegram.Services
 
             var result = ApplyCustom(commands);
             await SaveCustomAsync();
-#if WINUI3
-            RaiseGlobalBindingsChanged();
-#endif
 
             return result;
         }
@@ -1201,6 +1178,10 @@ namespace Telegram.Services
 
         private async Task SaveCustomAsync()
         {
+#if WINUI3
+            RaiseGlobalBindingsChanged();
+#endif
+
             try
             {
                 var file = await AppPaths.LocalFolder.CreateFileAsync("shortcuts.json", CreationCollisionOption.ReplaceExisting);

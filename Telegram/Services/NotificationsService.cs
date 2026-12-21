@@ -690,6 +690,7 @@ namespace Telegram.Services
 #if WINUI3
             if (AppSettings.VirtualBufferEnabled && !AppSettings.VirtualBufferShowToasts)
             {
+                Forget(notificationId);
                 return;
             }
 #endif

@@ -25,34 +25,12 @@ namespace Telegram.VirtualBuffer
         {
             InitializeComponent();
             Transition = PageTransition.Entrance;
-            Title = VirtualBufferStrings.Title;
+            Title = Strings.VirtualBuffer;
 
-            MainSection.Header = VirtualBufferStrings.SettingsHeader;
-            MainSection.Footer = VirtualBufferStrings.SettingsFooter;
-
-            EnableCheckBox.Content = VirtualBufferStrings.EnableToggle;
-            ShowNotificationsCheckBox.Content = VirtualBufferStrings.ShowNotificationsToggle;
-            SpeakActionsCheckBox.Content = VirtualBufferStrings.SpeakChatActionsToggle;
-
-            SpeechModeSection.Header = VirtualBufferStrings.SpeechModeLabel;
-            AutomationProperties.SetName(SpeechModeComboBox, VirtualBufferStrings.SpeechModeLabel);
-            SpeechModeComboBox.Items.Add(VirtualBufferStrings.SpeechModeAll);
-            SpeechModeComboBox.Items.Add(VirtualBufferStrings.SpeechModeMentionsRepliesPrivate);
-            SpeechModeComboBox.Items.Add(VirtualBufferStrings.SpeechModeMuted);
-
-            ChatFormatSection.Header = VirtualBufferStrings.ChatFormatHeader;
-            ChatFormatSection.Footer = VirtualBufferStrings.ChatFormatFooter;
-            UseUnigramChatFormatCheckBox.Content = VirtualBufferStrings.UseUnigramChatFormatToggle;
-            ChatPartTypeCheckBox.Content = VirtualBufferStrings.ChatPartType;
-            ChatPartUnreadCheckBox.Content = VirtualBufferStrings.ChatPartUnread;
-            ChatPartMentionsCheckBox.Content = VirtualBufferStrings.ChatPartMentions;
-            ChatPartMutedCheckBox.Content = VirtualBufferStrings.ChatPartMuted;
-            ChatPartPinnedCheckBox.Content = VirtualBufferStrings.ChatPartPinned;
-            ChatPartDraftCheckBox.Content = VirtualBufferStrings.ChatPartDraft;
-            ChatPartLastMessageCheckBox.Content = VirtualBufferStrings.ChatPartLastMessage;
-            ChatPartTimeCheckBox.Content = VirtualBufferStrings.ChatPartTime;
-
-            ShortcutsButton.Content = VirtualBufferStrings.ConfigureShortcuts;
+            AutomationProperties.SetName(SpeechModeComboBox, Strings.VirtualBufferSpeechModeLabel);
+            SpeechModeComboBox.Items.Add(Strings.VirtualBufferSpeechModeAll);
+            SpeechModeComboBox.Items.Add(Strings.VirtualBufferSpeechModeMentionsRepliesPrivate);
+            SpeechModeComboBox.Items.Add(Strings.FilterMuted);
 
             LoadValues();
         }

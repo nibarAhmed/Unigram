@@ -1,0 +1,29 @@
+<controls:WindowContent x:Class="Telegram.VirtualBuffer.LinkPickerWindow"
+                        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                        xmlns:controls="using:Telegram.Controls">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="40" />
+            <RowDefinition />
+        </Grid.RowDefinitions>
+
+        <Border x:Name="TitleBarHandle"
+                Background="Transparent">
+            <TextBlock Text="{CustomResource OpenUrlTitle}"
+                       Style="{StaticResource CaptionTextBlockStyle}"
+                       AutomationProperties.AccessibilityView="Raw"
+                       VerticalAlignment="Center"
+                       Margin="16,0" />
+        </Border>
+
+        <ListView x:Name="ScrollingHost"
+                  AutomationProperties.Name="{CustomResource OpenUrlTitle}"
+                  IsItemClickEnabled="True"
+                  ItemClick="OnItemClick"
+                  Loaded="OnListLoaded"
+                  Margin="12,0,12,12"
+                  Grid.Row="1" />
+    </Grid>
+</controls:WindowContent>

@@ -37,7 +37,6 @@ namespace Telegram.VirtualBuffer
         public const int WTSSessionInfoEx = 25;
         public const int WTS_SESSIONSTATE_LOCK = 0;
         public const int SW_MINIMIZE = 6;
-        public const int SW_RESTORE = 9;
 
         [LibraryImport("user32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
@@ -92,8 +91,6 @@ namespace Telegram.VirtualBuffer
         public event Action<bool> SessionLockChanged;
 
         public bool IsSessionLocked => _isLocked;
-
-        public IntPtr LastExternalForegroundHwnd => _lastExternalForegroundHwnd;
 
         public void Start()
         {
@@ -221,11 +218,6 @@ namespace Telegram.VirtualBuffer
             {
                 Win32.SetForegroundWindow(hwnd);
             }
-        }
-
-        public void RestorePreviousForeground()
-        {
-            RestoreForeground(_lastExternalForegroundHwnd);
         }
 
         public void CaptureCurrentForegroundIfExternal()

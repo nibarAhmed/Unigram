@@ -71,7 +71,7 @@ namespace Telegram.Navigation
 
         private bool _splash;
 
-        internal WindowContext(Window window)
+        internal WindowContext(Window window, bool secondary = false)
         {
             BackgroundMode.Leave();
 
@@ -90,7 +90,7 @@ namespace Telegram.Navigation
                 // The first window is the main one. UWP asks CoreApplication which view it is in;
                 // here the answer is simply whichever came first, and ViewService needs it - the
                 // chat-already-open search skips the main window.
-                if (Main == null)
+                if (Main == null && !secondary)
                 {
                     Main = this;
                     IsInMainView = true;

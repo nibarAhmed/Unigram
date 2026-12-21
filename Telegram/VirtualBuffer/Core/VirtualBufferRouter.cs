@@ -9,22 +9,14 @@ namespace Telegram.VirtualBuffer.Core
 {
     public static class VirtualBufferRouter
     {
-        public static SpeechRoute RouteSpeech(
-            VirtualBufferWindowState windowState,
-            bool isHotkeyReply,
-            bool focusOnMirroredList)
+        public static SpeechRoute RouteSpeech(VirtualBufferWindowState windowState)
         {
-            if (windowState == VirtualBufferWindowState.Locked)
+            return windowState switch
             {
-                return SpeechRoute.Silent;
-            }
-
-            if (windowState == VirtualBufferWindowState.Foreground)
-            {
-                return isHotkeyReply && focusOnMirroredList ? SpeechRoute.Silent : SpeechRoute.Uia;
-            }
-
-            return SpeechRoute.Prism;
+                VirtualBufferWindowState.Locked => SpeechRoute.Silent,
+                VirtualBufferWindowState.Foreground => SpeechRoute.Uia,
+                _ => SpeechRoute.Prism,
+            };
         }
 
         public static bool ShouldAnnounceIncoming(
