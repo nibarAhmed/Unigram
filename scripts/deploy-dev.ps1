@@ -2,8 +2,7 @@ param(
     [string]$Ssh = 'asc@ASC-NVDA.mshome.net',
     [string]$Platform = 'x64',
     [string]$Configuration = 'Debug',
-    [switch]$SkipBuild,
-    [string]$MockScenarioDir = ''
+    [switch]$SkipBuild
 )
 
 $ErrorActionPreference = 'Stop'
@@ -66,23 +65,9 @@ try {
 
     scp -q -o BatchMode=yes $archive "${Ssh}:Unigram-dev.tgz"
     if ($LASTEXITCODE -ne 0) { throw "scp payload failed with exit code $LASTEXITCODE." }
-
-    $useMock = $false
-    if ($MockScenarioDir) {
-        $resolvedMock = Resolve-Path $MockScenarioDir
-        $mockArchive = Join-Path $env:TEMP "Unigram-mock.tgz"
-        if (Test-Path $mockArchive) { Remove-Item -LiteralPath $mockArchive -Force }
-        tar.exe -czf $mockArchive -C $resolvedMock .
-        if ($LASTEXITCODE -ne 0) { throw "tar.exe mock archive failed with exit code $LASTEXITCODE." }
-        scp -q -o BatchMode=yes $mockArchive "${Ssh}:Unigram-mock.tgz"
-        if ($LASTEXITCODE -ne 0) { throw "scp mock archive failed with exit code $LASTEXITCODE." }
-        $useMock = $true
-    }
 } finally {
     Pop-Location
 }
-
-$mockFlag = if ($useMock) { '$true' } else { '$false' }
 
 # Programs started directly from ssh have no interactive desktop, so Unigram is launched
 # via a Scheduled Task in the signed-in user session.
@@ -92,9 +77,11 @@ $ErrorActionPreference = 'Stop'
 $dir = Join-Path $HOME 'Unigram-dev'
 $archive = Join-Path $HOME 'Unigram-dev.tgz'
 $exe = Join-Path $dir 'Telegram.exe'
-$useMock = __USE_MOCK__
 
-Get-Process Telegram -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe } | Stop-Process -Force -PassThru | Wait-Process -ErrorAction SilentlyContinue
+Get-CimInstance Win32_Process -Filter "Name='Telegram.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.ExecutablePath -eq $exe } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+Start-Sleep -Milliseconds 300
 New-Item -ItemType Directory -Force $dir | Out-Null
 
 foreach ($try in 1..20) {
@@ -105,27 +92,15 @@ foreach ($try in 1..20) {
 }
 Remove-Item -LiteralPath $archive -Force
 
-$mockEnvPrefix = ''
-if ($useMock) {
-    $mockDir = Join-Path $env:LOCALAPPDATA 'TelegramFZ-LLC.Windows.Debug\LocalState\mock'
-    if (Test-Path $mockDir) { Remove-Item -LiteralPath $mockDir -Recurse -Force }
-    New-Item -ItemType Directory -Force $mockDir | Out-Null
-    $mockArchive = Join-Path $HOME 'Unigram-mock.tgz'
-    tar.exe -xzf $mockArchive -C $mockDir
-    if ($LASTEXITCODE) { throw "tar couldn't unpack $mockArchive" }
-    Remove-Item -LiteralPath $mockArchive -Force
-    $mockEnvPrefix = '$env:UNIGRAM_MOCK_SCENARIO = "1"; '
-}
-
 $launcher = Join-Path $dir 'launch-dev.ps1'
-Set-Content -LiteralPath $launcher -Encoding UTF8 -Value "${mockEnvPrefix}& `"$exe`""
+Set-Content -LiteralPath $launcher -Encoding UTF8 -Value "& `"$exe`""
 
 $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0
 $action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$launcher`""
 Register-ScheduledTask -TaskName 'Unigram-dev' -Action $action -Principal $principal -Settings $settings -Force | Out-Null
 Start-ScheduledTask -TaskName 'Unigram-dev'
-'@.Replace('__USE_MOCK__', $mockFlag)
+'@
 
 $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($remote))
 ssh -o BatchMode=yes $Ssh "powershell -NoProfile -OutputFormat Text -EncodedCommand $encoded"

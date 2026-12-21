@@ -104,9 +104,9 @@ A change is verified by running the unit tests, building the WinUI app, and runn
   - No sleeps, no polling loops, no wall-clock `DateTime.Now` deltas, and no per-test timeouts or retries — use deterministic fake clocks/events and await completion directly.
 - **NVDA / `asc` verification:** for screen-reader, focus, hotkey, Virtual Buffer, or speech changes when an `asc` NVDA test VM is available, deploy and launch the WinUI Debug build in the VM's interactive desktop session with:
   ```powershell
-  .\scripts\deploy-dev.ps1 -Ssh <user>@<vm-host> -MockScenarioDir Tools\Screenshots\Sample
+  .\scripts\deploy-dev.ps1 -Ssh <user>@<vm-host>
   ```
-  (Run from PowerShell, not Git Bash, whose `tar` breaks the archive. Omit `-MockScenarioDir` when testing against Telegram's test servers.)
+  (Run from PowerShell, not Git Bash, whose `tar` breaks the archive.)
 - Reproduce a bug on the original code, then confirm the fix against the same failure.
 - For user-visible changes, launch the WinUI Debug build and walk the affected flow. Check narrow and wide windows, light, dark and contrast themes, and larger text or display scaling where the layout depends on them.
 - Compare matched before and after screenshots for any change in appearance: same data, window size, theme and UI state. Use a short recording when motion or timing matters. Look at the captures; there is no need to save them, and never commit them. `Tools/Screenshots/Screenshots.ps1 -Flavor WinUI -On Sandbox` captures scripted screens from fake data (`Td/MockClient.cs`) without an account.
@@ -115,7 +115,6 @@ A change is verified by running the unit tests, building the WinUI app, and runn
 
 ## Safety and privacy
 
-- **Always use Telegram's test servers or mock data — never test against a real Telegram account.** In Settings, hold `Alt+Shift` and right-click "Add account", then choose "Test Server", or use fake data in `Td/MockClient.cs` (`-MockScenarioDir Tools\Screenshots\Sample` with `scripts/deploy-dev.ps1`).
 - Never log message text, phone numbers, login codes, tokens or other account data.
 - Do not touch the data of the installed Unigram that is in daily use. Read it if needed, but never write to it, clean it up or point a build at it.
 - Never kill processes by name or pattern (for example every `Telegram.exe`): this checkout is shared by several sessions. Kill only a process you started and whose ID you captured.

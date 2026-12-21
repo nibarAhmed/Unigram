@@ -203,6 +203,18 @@ namespace Telegram.VirtualBuffer
             return hwnd != IntPtr.Zero ? hwnd : _lastExternalForegroundHwnd;
         }
 
+        public static bool IsCurrentProcessForeground()
+        {
+            var hwnd = Win32.GetForegroundWindow();
+            if (hwnd == IntPtr.Zero)
+            {
+                return false;
+            }
+
+            VirtualBufferWin32.GetWindowThreadProcessId(hwnd, out uint pid);
+            return pid == (uint)Environment.ProcessId;
+        }
+
         public static void RestoreForeground(IntPtr hwnd)
         {
             if (hwnd != IntPtr.Zero && Win32.IsWindowVisible(hwnd))

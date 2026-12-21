@@ -40,6 +40,18 @@ namespace Telegram.VirtualBuffer
             SpeechModeComboBox.Items.Add(VirtualBufferStrings.SpeechModeMentionsRepliesPrivate);
             SpeechModeComboBox.Items.Add(VirtualBufferStrings.SpeechModeMuted);
 
+            ChatFormatSection.Header = VirtualBufferStrings.ChatFormatHeader;
+            ChatFormatSection.Footer = VirtualBufferStrings.ChatFormatFooter;
+            UseUnigramChatFormatCheckBox.Content = VirtualBufferStrings.UseUnigramChatFormatToggle;
+            ChatPartTypeCheckBox.Content = VirtualBufferStrings.ChatPartType;
+            ChatPartUnreadCheckBox.Content = VirtualBufferStrings.ChatPartUnread;
+            ChatPartMentionsCheckBox.Content = VirtualBufferStrings.ChatPartMentions;
+            ChatPartMutedCheckBox.Content = VirtualBufferStrings.ChatPartMuted;
+            ChatPartPinnedCheckBox.Content = VirtualBufferStrings.ChatPartPinned;
+            ChatPartDraftCheckBox.Content = VirtualBufferStrings.ChatPartDraft;
+            ChatPartLastMessageCheckBox.Content = VirtualBufferStrings.ChatPartLastMessage;
+            ChatPartTimeCheckBox.Content = VirtualBufferStrings.ChatPartTime;
+
             ShortcutsButton.Content = VirtualBufferStrings.ConfigureShortcuts;
 
             LoadValues();
@@ -54,6 +66,16 @@ namespace Telegram.VirtualBuffer
                 ShowNotificationsCheckBox.IsChecked = AppSettings.VirtualBufferShowToasts;
                 SpeakActionsCheckBox.IsChecked = AppSettings.VirtualBufferSpeakChatActions;
                 SpeechModeComboBox.SelectedIndex = (int)AppSettings.VirtualBufferSpeechMode;
+                UseUnigramChatFormatCheckBox.IsChecked = AppSettings.VirtualBufferUseUnigramChatFormat;
+                var parts = AppSettings.VirtualBufferChatFormatParts;
+                ChatPartTypeCheckBox.IsChecked = parts.HasFlag(ChatAnnouncementParts.Type);
+                ChatPartUnreadCheckBox.IsChecked = parts.HasFlag(ChatAnnouncementParts.Unread);
+                ChatPartMentionsCheckBox.IsChecked = parts.HasFlag(ChatAnnouncementParts.Mentions);
+                ChatPartMutedCheckBox.IsChecked = parts.HasFlag(ChatAnnouncementParts.Muted);
+                ChatPartPinnedCheckBox.IsChecked = parts.HasFlag(ChatAnnouncementParts.Pinned);
+                ChatPartDraftCheckBox.IsChecked = parts.HasFlag(ChatAnnouncementParts.Draft);
+                ChatPartLastMessageCheckBox.IsChecked = parts.HasFlag(ChatAnnouncementParts.LastMessage);
+                ChatPartTimeCheckBox.IsChecked = parts.HasFlag(ChatAnnouncementParts.Time);
                 UpdateEnabledState();
             }
             finally
@@ -65,9 +87,19 @@ namespace Telegram.VirtualBuffer
         private void UpdateEnabledState()
         {
             bool enabled = AppSettings.VirtualBufferEnabled;
+            bool customFormatEnabled = enabled && !AppSettings.VirtualBufferUseUnigramChatFormat;
             ShowNotificationsCheckBox.IsEnabled = enabled;
             SpeakActionsCheckBox.IsEnabled = enabled;
             SpeechModeComboBox.IsEnabled = enabled;
+            UseUnigramChatFormatCheckBox.IsEnabled = enabled;
+            ChatPartTypeCheckBox.IsEnabled = customFormatEnabled;
+            ChatPartUnreadCheckBox.IsEnabled = customFormatEnabled;
+            ChatPartMentionsCheckBox.IsEnabled = customFormatEnabled;
+            ChatPartMutedCheckBox.IsEnabled = customFormatEnabled;
+            ChatPartPinnedCheckBox.IsEnabled = customFormatEnabled;
+            ChatPartDraftCheckBox.IsEnabled = customFormatEnabled;
+            ChatPartLastMessageCheckBox.IsEnabled = customFormatEnabled;
+            ChatPartTimeCheckBox.IsEnabled = customFormatEnabled;
             ShortcutsButton.IsEnabled = enabled;
         }
 
@@ -110,6 +142,37 @@ namespace Telegram.VirtualBuffer
             }
 
             AppSettings.VirtualBufferSpeechMode = (VirtualBufferSpeechMode)SpeechModeComboBox.SelectedIndex;
+        }
+
+        private void UseUnigramChatFormatCheckBox_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading)
+            {
+                return;
+            }
+
+            AppSettings.VirtualBufferUseUnigramChatFormat = UseUnigramChatFormatCheckBox.IsChecked == true;
+            UpdateEnabledState();
+        }
+
+        private void ChatPartCheckBox_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading)
+            {
+                return;
+            }
+
+            var parts = ChatAnnouncementParts.None;
+            if (ChatPartTypeCheckBox.IsChecked == true) parts |= ChatAnnouncementParts.Type;
+            if (ChatPartUnreadCheckBox.IsChecked == true) parts |= ChatAnnouncementParts.Unread;
+            if (ChatPartMentionsCheckBox.IsChecked == true) parts |= ChatAnnouncementParts.Mentions;
+            if (ChatPartMutedCheckBox.IsChecked == true) parts |= ChatAnnouncementParts.Muted;
+            if (ChatPartPinnedCheckBox.IsChecked == true) parts |= ChatAnnouncementParts.Pinned;
+            if (ChatPartDraftCheckBox.IsChecked == true) parts |= ChatAnnouncementParts.Draft;
+            if (ChatPartLastMessageCheckBox.IsChecked == true) parts |= ChatAnnouncementParts.LastMessage;
+            if (ChatPartTimeCheckBox.IsChecked == true) parts |= ChatAnnouncementParts.Time;
+
+            AppSettings.VirtualBufferChatFormatParts = parts;
         }
 
         private void ShortcutsButton_Click(object sender, RoutedEventArgs e)

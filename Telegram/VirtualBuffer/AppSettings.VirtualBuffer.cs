@@ -79,6 +79,38 @@ namespace Telegram.Services
                 VirtualBufferSettingsChanged?.Invoke(null, EventArgs.Empty);
             }
         }
+
+        private static bool? _virtualBufferUseUnigramChatFormat;
+        public static bool VirtualBufferUseUnigramChatFormat
+        {
+            get => _virtualBufferUseUnigramChatFormat ??= _local.GetValueOrDefault("VirtualBufferUseUnigramChatFormat", false);
+            set
+            {
+                if (VirtualBufferUseUnigramChatFormat == value)
+                {
+                    return;
+                }
+
+                _local.AddOrUpdateValue(ref _virtualBufferUseUnigramChatFormat, "VirtualBufferUseUnigramChatFormat", value);
+                VirtualBufferSettingsChanged?.Invoke(null, EventArgs.Empty);
+            }
+        }
+
+        private static int? _virtualBufferChatFormatParts;
+        public static ChatAnnouncementParts VirtualBufferChatFormatParts
+        {
+            get => (ChatAnnouncementParts)(_virtualBufferChatFormatParts ??= _local.GetValueOrDefault("VirtualBufferChatFormatParts", (int)ChatAnnouncementParts.Default));
+            set
+            {
+                if (VirtualBufferChatFormatParts == value)
+                {
+                    return;
+                }
+
+                _local.AddOrUpdateValue(ref _virtualBufferChatFormatParts, "VirtualBufferChatFormatParts", (int)value);
+                VirtualBufferSettingsChanged?.Invoke(null, EventArgs.Empty);
+            }
+        }
     }
 }
 #endif

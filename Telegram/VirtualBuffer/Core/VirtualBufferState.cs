@@ -101,9 +101,8 @@ namespace Telegram.VirtualBuffer.Core
             int index = IndexOf(chatIds, SelectedChatId);
             if (index < 0)
             {
-                int target = delta < 0 ? chatIds.Count - 1 : 0;
-                SelectedChatId = chatIds[target];
-                return new(VirtualBufferNavStatus.Moved, SelectedChatId, target, chatIds.Count);
+                SelectedChatId = chatIds[0];
+                return new(VirtualBufferNavStatus.Moved, SelectedChatId, 0, chatIds.Count);
             }
 
             int next = index + delta;
@@ -206,17 +205,11 @@ namespace Telegram.VirtualBuffer.Core
 
         public VirtualBufferNavResult<long> FirstMessage(
             long chatId,
-            IReadOnlyList<long> orderedOldestFirst,
-            bool hasMoreOlderHistory)
+            IReadOnlyList<long> orderedOldestFirst)
         {
             if (chatId == 0 || orderedOldestFirst == null || orderedOldestFirst.Count == 0)
             {
                 return new(VirtualBufferNavStatus.Empty, 0, -1, 0);
-            }
-
-            if (hasMoreOlderHistory)
-            {
-                return new(VirtualBufferNavStatus.NeedOlderHistory, orderedOldestFirst[0], 0, orderedOldestFirst.Count);
             }
 
             long currentId = GetCursorMessageId(chatId);

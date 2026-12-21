@@ -36,6 +36,53 @@
                               Margin="16,8" />
                 </controls:HeaderedControl>
 
+                <controls:HeaderedControl x:Name="ChatFormatSection">
+                    <CheckBox x:Name="UseUnigramChatFormatCheckBox"
+                              Checked="UseUnigramChatFormatCheckBox_Changed"
+                              Unchecked="UseUnigramChatFormatCheckBox_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="ChatPartTypeCheckBox"
+                              Checked="ChatPartCheckBox_Changed"
+                              Unchecked="ChatPartCheckBox_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="ChatPartUnreadCheckBox"
+                              Checked="ChatPartCheckBox_Changed"
+                              Unchecked="ChatPartCheckBox_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="ChatPartMentionsCheckBox"
+                              Checked="ChatPartCheckBox_Changed"
+                              Unchecked="ChatPartCheckBox_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="ChatPartMutedCheckBox"
+                              Checked="ChatPartCheckBox_Changed"
+                              Unchecked="ChatPartCheckBox_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="ChatPartPinnedCheckBox"
+                              Checked="ChatPartCheckBox_Changed"
+                              Unchecked="ChatPartCheckBox_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="ChatPartDraftCheckBox"
+                              Checked="ChatPartCheckBox_Changed"
+                              Unchecked="ChatPartCheckBox_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="ChatPartLastMessageCheckBox"
+                              Checked="ChatPartCheckBox_Changed"
+                              Unchecked="ChatPartCheckBox_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="ChatPartTimeCheckBox"
+                              Checked="ChatPartCheckBox_Changed"
+                              Unchecked="ChatPartCheckBox_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+                </controls:HeaderedControl>
+
                 <controls:HeaderedControl>
                     <controls:SettingsButton x:Name="ShortcutsButton"
                                              Click="ShortcutsButton_Click"

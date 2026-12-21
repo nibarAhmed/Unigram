@@ -20,6 +20,18 @@ namespace Telegram.VirtualBuffer
         public const string SpeechModeMentionsRepliesPrivate = "Mentions, replies and private chats";
         public const string SpeechModeMuted = "Muted";
         public const string SpeakChatActionsToggle = "Speak typing and recording in current chat";
+        public const string ChatFormatHeader = "Chat announcement";
+        public const string ChatFormatFooter = "Choose what is spoken when switching chats in the virtual buffer. Chat title is always included.";
+        public const string UseUnigramChatFormatToggle = "Use Unigram's default chat format";
+        public const string ChatPartType = "Chat type (group, channel, bot)";
+        public const string ChatPartUnread = "Unread count";
+        public const string ChatPartMentions = "Unread mentions";
+        public const string ChatPartMuted = "Muted status";
+        public const string ChatPartPinned = "Pinned status";
+        public const string ChatPartDraft = "Draft message";
+        public const string ChatPartLastMessage = "Last message preview";
+        public const string ChatPartTime = "Last message time";
+        public const string UnreadLabel = "unread";
         public const string ConfigureShortcuts = "Configure virtual buffer shortcuts";
 
         public const string ShortcutCategory = "Virtual buffer";
@@ -62,7 +74,6 @@ namespace Telegram.VirtualBuffer
         public const string RecordingFailed = "Could not start recording";
         public const string RecordingPaused = "Recording paused";
         public const string RecordingResumed = "Recording resumed";
-        public const string RecordingSent = "Voice message sent";
         public const string RecordingDiscarded = "Recording discarded";
         public const string RecordingBlockedByCall = "Cannot record during a call";
         public const string NotRecording = "Not recording";

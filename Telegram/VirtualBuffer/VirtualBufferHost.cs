@@ -22,6 +22,7 @@ using Telegram.Controls;
 using Telegram.Controls.Cells;
 using Telegram.Controls.Chats;
 using Telegram.Controls.Messages;
+using Telegram.Converters;
 using Telegram.Host;
 using Telegram.Native.Calls;
 using Telegram.Navigation;
@@ -39,10 +40,50 @@ namespace Telegram.VirtualBuffer
 {
     internal sealed class VirtualBufferHost : IDisposable
     {
+        private readonly struct TimelineItem
+        {
+            public TimelineItem(long id, Message message, DateTime? dividerDate)
+            {
+                Id = id;
+                Message = message;
+                DividerDate = dividerDate;
+            }
+
+            public long Id { get; }
+            public Message Message { get; }
+            public DateTime? DividerDate { get; }
+        }
+
+        private static long GetDateDividerId(DateTime localDate)
+        {
+            return -((long)localDate.Year * 10000L + localDate.Month * 100L + localDate.Day);
+        }
+
+        private static List<TimelineItem> BuildTimeline(IReadOnlyList<Message> orderedOldestFirst)
+        {
+            var items = new List<TimelineItem>(orderedOldestFirst.Count + 8);
+            DateTime? currentDay = null;
+
+            foreach (var message in orderedOldestFirst)
+            {
+                var localDate = Formatter.ToLocalTime(message.Date).Date;
+                if (currentDay != localDate)
+                {
+                    currentDay = localDate;
+                    items.Add(new TimelineItem(GetDateDividerId(localDate), null, localDate));
+                }
+
+                items.Add(new TimelineItem(message.Id, message, null));
+            }
+
+            return items;
+        }
+
         private sealed class ChatMessageBuffer
         {
             public List<Message> Messages { get; } = new();
             public bool HasMoreOlderHistory { get; set; } = true;
+            public bool HasMoreNewerHistory { get; set; }
             public bool InitialLoaded { get; set; }
         }
 
@@ -82,13 +123,15 @@ namespace Telegram.VirtualBuffer
         private readonly Dictionary<(int SessionId, long ChatId), ChatMessageBuffer> _buffers = new();
         private readonly Dictionary<int, SessionSubscription> _subscriptions = new();
         private readonly SemaphoreSlim _navGate = new(1, 1);
+        private (int SessionId, long ChatId) _lastSyncedOpenChat;
+        private (int SessionId, long ChatId, long MessageId) _lastSyncedWindowFocus;
 
         private DispatcherQueue _dispatcher;
         private GlobalHotkeyManager _hotkeys;
         private PrismSpeechEngine _prism;
         private ChatRecordSession _recordSession;
         private Chat _recordingChat;
-        private IClientService _recordingClientService;
+        private ISession _recordingSession;
         private bool _recordingPending;
         private MediaPlayer _previewPlayer;
         private bool _previewPlaying;
@@ -221,6 +264,8 @@ namespace Telegram.VirtualBuffer
             }
             _subscriptions.Clear();
             _buffers.Clear();
+            _lastSyncedOpenChat = default;
+            _lastSyncedWindowFocus = default;
 
             _prism?.Dispose();
             _prism = null;
@@ -325,7 +370,7 @@ namespace Telegram.VirtualBuffer
             }
 
             var active = WindowContext.Active;
-            if (active != null && active.IsForeground)
+            if (active != null && active.IsForeground && GlobalHotkeyManager.IsCurrentProcessForeground())
             {
                 return VirtualBufferWindowState.Foreground;
             }
@@ -335,29 +380,91 @@ namespace Telegram.VirtualBuffer
 
         private void SyncFromOpenWindow()
         {
-            var window = WindowContext.Active ?? WindowContext.Main;
-            if (window == null)
+            try
             {
-                return;
+                var window = WindowContext.Active ?? WindowContext.Main;
+                if (window == null)
+                {
+                    return;
+                }
+
+                var nav = window.GetNavigationService();
+                var session = nav?.Session;
+                if (session == null)
+                {
+                    return;
+                }
+
+                long openChatId = nav.GetChatFromBackStack()?.ChatId ?? 0;
+                var chatKey = (session.Id, openChatId);
+                if (chatKey != _lastSyncedOpenChat)
+                {
+                    _lastSyncedOpenChat = chatKey;
+                    if (openChatId != 0)
+                    {
+                        _state.SyncSelectedChat(session.Id, openChatId);
+                    }
+                }
+
+                if (window.XamlRoot != null
+                    && TryGetFocusedMessage(FocusManager.GetFocusedElement(window.XamlRoot) as DependencyObject, out long msgChatId, out long msgId))
+                {
+                    var focusKey = (session.Id, msgChatId, msgId);
+                    if (focusKey != _lastSyncedWindowFocus)
+                    {
+                        _lastSyncedWindowFocus = focusKey;
+                        _state.SyncFocusedMessage(session.Id, msgChatId, msgId);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex);
+            }
+        }
+
+        private static bool TryGetFocusedMessage(DependencyObject element, out long chatId, out long messageId)
+        {
+            var current = element;
+            while (current != null)
+            {
+                if (current is MessageSelector { Message: MessageWithOwner selectorMsg })
+                {
+                    chatId = selectorMsg.ChatId;
+                    messageId = selectorMsg.Id;
+                    return true;
+                }
+
+                if (current is ChatHistoryViewItem item)
+                {
+                    if (item.ContentTemplateRoot is MessageSelector { Message: MessageWithOwner rootMsg })
+                    {
+                        chatId = rootMsg.ChatId;
+                        messageId = rootMsg.Id;
+                        return true;
+                    }
+
+                    if (item.Content is MessageWithOwner contentMsg)
+                    {
+                        chatId = contentMsg.ChatId;
+                        messageId = contentMsg.Content is MessageHeaderDate headerDate
+                            ? GetDateDividerId(Formatter.ToLocalTime(headerDate.Date).Date)
+                            : contentMsg.Id;
+                        return messageId != 0;
+                    }
+                }
+
+                if (current is not UIElement)
+                {
+                    break;
+                }
+
+                current = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(current);
             }
 
-            var nav = window.GetNavigationService();
-            var session = nav?.Session;
-            if (session == null)
-            {
-                return;
-            }
-
-            long openChatId = nav.GetChatFromBackStack()?.ChatId ?? 0;
-            if (openChatId != 0)
-            {
-                _state.SyncSelectedChat(session.Id, openChatId);
-            }
-
-            if (window.XamlRoot != null && FocusManager.GetFocusedElement(window.XamlRoot) is MessageSelector selector && selector.Message != null)
-            {
-                _state.SyncFocusedMessage(session.Id, selector.Message.ChatId, selector.Message.Id);
-            }
+            chatId = 0;
+            messageId = 0;
+            return false;
         }
 
         private SpeechRoute Speak(string text, bool isHotkeyReply)
@@ -376,7 +483,11 @@ namespace Telegram.VirtualBuffer
                     return route;
 
                 case SpeechRoute.Uia:
-                    RaiseUiaNotification(text, isHotkeyReply);
+                    if (!RaiseUiaNotification(text, isHotkeyReply))
+                    {
+                        _prism?.Speak(text, interrupt: isHotkeyReply);
+                        return SpeechRoute.Prism;
+                    }
                     return route;
 
                 case SpeechRoute.Prism:
@@ -387,12 +498,12 @@ namespace Telegram.VirtualBuffer
             return route;
         }
 
-        private static void RaiseUiaNotification(string text, bool interrupt)
+        private static bool RaiseUiaNotification(string text, bool interrupt)
         {
             var window = WindowContext.Active ?? WindowContext.Main;
             if (window == null)
             {
-                return;
+                return false;
             }
 
             UIElement target = window.XamlRoot != null
@@ -403,12 +514,18 @@ namespace Telegram.VirtualBuffer
             {
                 var peer = FrameworkElementAutomationPeer.FromElement(target)
                     ?? FrameworkElementAutomationPeer.CreatePeerForElement(target);
-                peer?.RaiseNotificationEvent(
-                    AutomationNotificationKind.Other,
-                    interrupt ? AutomationNotificationProcessing.ImportantMostRecent : AutomationNotificationProcessing.All,
-                    text,
-                    "VirtualBuffer");
+                if (peer != null)
+                {
+                    peer.RaiseNotificationEvent(
+                        AutomationNotificationKind.Other,
+                        interrupt ? AutomationNotificationProcessing.ImportantMostRecent : AutomationNotificationProcessing.All,
+                        text,
+                        "VirtualBuffer");
+                    return true;
+                }
             }
+
+            return false;
         }
 
         private async void OnHotkeyPressed(ShortcutCommand command)
@@ -586,7 +703,7 @@ namespace Telegram.VirtualBuffer
 
                 if (clientService.TryGetChat(selectedChatId, out Chat chat))
                 {
-                    currentChatText = ". " + ChatCell.UpdateAutomation(clientService, chat, chat.LastMessage, new ChatListMain());
+                    currentChatText = ". " + FormatChatForSpeech(clientService, chat);
                 }
             }
 
@@ -618,21 +735,12 @@ namespace Telegram.VirtualBuffer
                 return;
             }
 
-            if (GetWindowState() == VirtualBufferWindowState.Foreground)
-            {
-                var windowNav = WindowContext.Active?.GetNavigationService();
-                if (windowNav != null && windowNav.Session.Id == session.Id)
-                {
-                    windowNav.NavigateToChat(nav.Value);
-                }
-            }
-
             if (!clientService.TryGetChat(nav.Value, out Chat chat))
             {
                 return;
             }
 
-            string text = ChatCell.UpdateAutomation(clientService, chat, chat.LastMessage, new ChatListMain());
+            string text = FormatChatForSpeech(clientService, chat);
             string prefix = nav.Status switch
             {
                 VirtualBufferNavStatus.BoundaryTop => VirtualBufferStrings.TopPrefix,
@@ -641,6 +749,112 @@ namespace Telegram.VirtualBuffer
             };
 
             Speak(prefix + text, isHotkeyReply: true);
+        }
+
+        private static string FormatChatForSpeech(IClientService clientService, Chat chat)
+        {
+            if (AppSettings.VirtualBufferUseUnigramChatFormat)
+            {
+                return ChatCell.UpdateAutomation(clientService, chat, chat.LastMessage, new ChatListMain());
+            }
+
+            string type = GetChatTypeLabel(clientService, chat);
+
+            string unread = null;
+            if (chat.UnreadCount > 0)
+            {
+                unread = Locale.Declension(Strings.R.NewMessages, chat.UnreadCount);
+            }
+            else if (chat.IsMarkedAsUnread)
+            {
+                unread = VirtualBufferStrings.UnreadLabel;
+            }
+
+            string mentions = chat.UnreadMentionCount > 0
+                ? Locale.Declension(Strings.R.AccDescrMentionCount, chat.UnreadMentionCount)
+                : null;
+
+            string muted = clientService.Notifications.IsMuted(chat)
+                ? Strings.AccDescrNotificationsMuted
+                : null;
+
+            string pinned = (chat.GetPosition(new ChatListMain())?.IsPinned ?? false)
+                ? Strings.AccDescrChatPinned
+                : null;
+
+            string draft = chat.DraftMessage?.Content is DraftMessageContentText draftText && !string.IsNullOrWhiteSpace(draftText.Text?.Text)
+                ? $"{Strings.Draft}: {draftText.Text.Text.Trim()}"
+                : null;
+
+            string last = FormatChatLastMessage(clientService, chat, chat.LastMessage);
+            string time = chat.LastMessage != null ? Locale.FormatDateAudio(chat.LastMessage.Date) : null;
+
+            var fields = new ChatFormatFields
+            {
+                Type = type,
+                Title = clientService.GetTitle(chat),
+                Unread = unread,
+                Mentions = mentions,
+                Muted = muted,
+                Pinned = pinned,
+                Draft = draft,
+                Last = last,
+                Time = time
+            };
+
+            return ChatFormatTemplate.Format(AppSettings.VirtualBufferChatFormatParts, in fields);
+        }
+
+        private static string GetChatTypeLabel(IClientService clientService, Chat chat)
+        {
+            if (chat.Type is ChatTypeSecret)
+            {
+                return Strings.AccDescrSecretChat;
+            }
+
+            if (chat.Type is ChatTypePrivate)
+            {
+                var user = clientService.GetUser(chat);
+                return user?.Type is UserTypeBot ? Strings.Bot : null;
+            }
+
+            if (chat.Type is ChatTypeSupergroup super && super.IsChannel)
+            {
+                return Strings.AccDescrChannel;
+            }
+
+            return Strings.AccDescrGroup;
+        }
+
+        private static string FormatChatLastMessage(IClientService clientService, Chat chat, Message message)
+        {
+            if (message == null || chat.Type is ChatTypeSecret)
+            {
+                return null;
+            }
+
+            string senderPrefix = string.Empty;
+            if (ChatCell.ShowFrom(clientService, chat, message, out User fromUser, out Chat fromChat))
+            {
+                if (message.IsOutgoing)
+                {
+                    if (!(chat.Type is ChatTypePrivate priv && priv.UserId == fromUser?.Id) && !message.IsChannelPost)
+                    {
+                        senderPrefix = Strings.FromYou + ": ";
+                    }
+                }
+                else if (fromUser != null)
+                {
+                    senderPrefix = fromUser.FullName() + ": ";
+                }
+                else if (fromChat != null && fromChat.Id != chat.Id)
+                {
+                    senderPrefix = fromChat.Title + ": ";
+                }
+            }
+
+            string summary = Automation.GetSummary(clientService, message);
+            return string.IsNullOrWhiteSpace(summary) ? null : senderPrefix + summary;
         }
 
         private async Task HandleMessageNavAsync(int delta, int edge)
@@ -654,55 +868,64 @@ namespace Telegram.VirtualBuffer
             long chatId = _state.SelectedChatId;
             if (chatId == 0)
             {
-                var chats = await session.ClientService.GetChatListAsync(new ChatListMain(), 0, 1);
-                if (chats?.ChatIds?.Count > 0)
-                {
-                    _state.SyncSelectedChat(session.Id, chats.ChatIds[0]);
-                    chatId = chats.ChatIds[0];
-                }
-            }
-
-            if (chatId == 0)
-            {
                 Speak(VirtualBufferStrings.NoChatSelected, isHotkeyReply: true);
                 return;
             }
 
-            var buffer = await EnsureInitialMessagesAsync(session, chatId);
-            var ids = buffer.Messages.Select(m => m.Id).ToList();
+            ChatMessageBuffer buffer;
+            if (edge > 0)
+            {
+                buffer = GetOrCreateBuffer(session.Id, chatId);
+                if (buffer.HasMoreNewerHistory)
+                {
+                    buffer.Messages.Clear();
+                    buffer.InitialLoaded = false;
+                    buffer.HasMoreOlderHistory = true;
+                    buffer.HasMoreNewerHistory = false;
+                }
+
+                buffer = await EnsureInitialMessagesAsync(session, chatId);
+            }
+            else
+            {
+                buffer = await EnsureMessagesAroundCursorAsync(session, chatId, _state.GetCursorMessageId(chatId));
+            }
+
+            var timeline = BuildTimeline(buffer.Messages);
+            var ids = timeline.Select(item => item.Id).ToList();
 
             VirtualBufferNavResult<long> nav = edge switch
             {
-                < 0 => _state.FirstMessage(chatId, ids, buffer.HasMoreOlderHistory),
+                < 0 => _state.FirstMessage(chatId, ids),
                 > 0 => _state.LastMessage(chatId, ids),
                 _ => _state.StepMessage(chatId, ids, delta, buffer.HasMoreOlderHistory)
             };
 
             if (nav.Status == VirtualBufferNavStatus.NeedOlderHistory)
             {
-                if (edge < 0)
-                {
-                    const int maxPages = 20;
-                    for (int i = 0; i < maxPages && buffer.HasMoreOlderHistory; i++)
-                    {
-                        if (!await LoadOlderHistoryAsync(session, chatId, buffer))
-                        {
-                            break;
-                        }
-                    }
+                long previousOldestMessageId = buffer.Messages.Count > 0 ? buffer.Messages[0].Id : 0;
+                long cursorBeforeLoad = _state.GetCursorMessageId(chatId);
+                bool loadedMore = await LoadOlderHistoryAsync(session, chatId, buffer);
+                timeline = BuildTimeline(buffer.Messages);
+                ids = timeline.Select(item => item.Id).ToList();
 
-                    ids = buffer.Messages.Select(m => m.Id).ToList();
-                    nav = _state.FirstMessage(chatId, ids, hasMoreOlderHistory: false);
-                    if (buffer.HasMoreOlderHistory && nav.Status == VirtualBufferNavStatus.BoundaryTop)
-                    {
-                        nav = nav with { Status = VirtualBufferNavStatus.Moved };
-                    }
-                }
-                else
+                // If the cursor sat on the top date divider and newly loaded older messages
+                // fall on that same day, the divider stays at index 0; step from the old top message.
+                if (loadedMore && cursorBeforeLoad < 0 && previousOldestMessageId > 0 && ids.Count > 0 && ids[0] == cursorBeforeLoad)
                 {
-                    bool loadedMore = await LoadOlderHistoryAsync(session, chatId, buffer);
-                    ids = buffer.Messages.Select(m => m.Id).ToList();
-                    nav = _state.StepMessage(chatId, ids, delta, loadedMore && buffer.HasMoreOlderHistory);
+                    _state.SyncFocusedMessage(session.Id, chatId, previousOldestMessageId);
+                }
+
+                nav = _state.StepMessage(chatId, ids, delta, loadedMore && buffer.HasMoreOlderHistory);
+            }
+            else if (edge == 0 && delta > 0 && nav.Status == VirtualBufferNavStatus.BoundaryBottom && buffer.HasMoreNewerHistory)
+            {
+                bool loadedNewer = await LoadNewerHistoryAsync(session, chatId, buffer);
+                if (loadedNewer)
+                {
+                    timeline = BuildTimeline(buffer.Messages);
+                    ids = timeline.Select(item => item.Id).ToList();
+                    nav = _state.StepMessage(chatId, ids, delta, buffer.HasMoreOlderHistory);
                 }
             }
 
@@ -712,15 +935,13 @@ namespace Telegram.VirtualBuffer
                 return;
             }
 
-            var message = buffer.Messages.FirstOrDefault(m => m.Id == nav.Value);
-            if (message == null)
+            int landedIndex = timeline.FindIndex(item => item.Id == nav.Value);
+            if (landedIndex < 0)
             {
                 return;
             }
 
-            session.ClientService.ViewMessages(chatId, null, new long[] { message.Id }, new MessageSourceChatHistory(), forceRead: true);
-
-            string summary = FormatMessageForSpeech(session.ClientService, message);
+            var landed = timeline[landedIndex];
             string prefix = nav.Status switch
             {
                 VirtualBufferNavStatus.BoundaryTop => VirtualBufferStrings.TopPrefix,
@@ -728,7 +949,47 @@ namespace Telegram.VirtualBuffer
                 _ => string.Empty
             };
 
+            if (landed.DividerDate.HasValue)
+            {
+                string dividerText = Formatter.DayGrouping(landed.DividerDate.Value);
+                Speak(prefix + dividerText, isHotkeyReply: true);
+                return;
+            }
+
+            var message = landed.Message;
+            session.ClientService.ViewMessages(chatId, null, new long[] { message.Id }, new MessageSourceChatHistory(), forceRead: true);
+
+            string summary = await FormatMessageForSpeechAsync(session, message);
             Speak(prefix + summary, isHotkeyReply: true);
+        }
+
+        private static async Task<Td.Api.Object> SendWithTimeoutAsync(IClientService clientService, Function function, int timeoutMs)
+        {
+            var sendTask = clientService.SendAsync(function);
+            var completed = await Task.WhenAny(sendTask, Task.Delay(timeoutMs));
+            return completed == sendTask ? await sendTask : null;
+        }
+
+        private async Task<ChatMessageBuffer> EnsureMessagesAroundCursorAsync(ISession session, long chatId, long cursorId)
+        {
+            var buffer = GetOrCreateBuffer(session.Id, chatId);
+            if (cursorId > 0 && !buffer.Messages.Any(m => m.Id == cursorId))
+            {
+                var response = await SendWithTimeoutAsync(session.ClientService, new GetChatHistory(chatId, cursorId, -25, 50, false), 5000);
+                if (response is Messages result && result.MessagesValue.Count > 0)
+                {
+                    buffer.Messages.Clear();
+                    buffer.HasMoreOlderHistory = true;
+                    MergeMessagesOldestFirst(buffer, result.MessagesValue);
+                    long newestLoadedId = buffer.Messages.Count > 0 ? buffer.Messages[buffer.Messages.Count - 1].Id : 0;
+                    long latestChatMessageId = session.ClientService.TryGetChat(chatId, out Chat chat) ? (chat.LastMessage?.Id ?? 0) : 0;
+                    buffer.HasMoreNewerHistory = latestChatMessageId == 0 || newestLoadedId < latestChatMessageId;
+                    buffer.InitialLoaded = true;
+                    return buffer;
+                }
+            }
+
+            return await EnsureInitialMessagesAsync(session, chatId);
         }
 
         private ChatMessageBuffer GetOrCreateBuffer(int sessionId, long chatId)
@@ -763,10 +1024,44 @@ namespace Telegram.VirtualBuffer
                     buffer.HasMoreOlderHistory = false;
                 }
 
+                buffer.HasMoreNewerHistory = false;
                 buffer.InitialLoaded = true;
             }
 
             return buffer;
+        }
+
+        private async Task<bool> LoadNewerHistoryAsync(ISession session, long chatId, ChatMessageBuffer buffer)
+        {
+            if (buffer.Messages.Count == 0)
+            {
+                buffer.HasMoreNewerHistory = false;
+                return false;
+            }
+
+            long newestId = buffer.Messages[buffer.Messages.Count - 1].Id;
+            int countBefore = buffer.Messages.Count;
+
+            var response = await session.ClientService.SendAsync(new GetChatHistory(chatId, newestId, -50, 50, false));
+            if (response is not Messages result)
+            {
+                return false;
+            }
+
+            if (result.MessagesValue.Count > 0)
+            {
+                MergeMessagesOldestFirst(buffer, result.MessagesValue);
+            }
+
+            bool added = buffer.Messages.Count > countBefore;
+            long updatedNewestId = buffer.Messages[buffer.Messages.Count - 1].Id;
+            long latestChatMessageId = session.ClientService.TryGetChat(chatId, out Chat chat) ? (chat.LastMessage?.Id ?? 0) : 0;
+            if (!added || (latestChatMessageId > 0 && updatedNewestId >= latestChatMessageId))
+            {
+                buffer.HasMoreNewerHistory = false;
+            }
+
+            return added;
         }
 
         private async Task<bool> LoadOlderHistoryAsync(ISession session, long chatId, ChatMessageBuffer buffer)
@@ -812,14 +1107,53 @@ namespace Telegram.VirtualBuffer
             buffer.Messages.AddRange(byId.Values.OrderBy(m => m.Id));
         }
 
-        private static string FormatMessageForSpeech(IClientService clientService, Message message)
+        private async Task<string> FormatMessageForSpeechAsync(ISession session, Message message)
+        {
+            MessageSender replyToSender = null;
+            string replyToOriginTitle = null;
+
+            if (message.ReplyTo is MessageReplyToMessage replyToMessage)
+            {
+                if (replyToMessage.Origin != null)
+                {
+                    replyToOriginTitle = session.ClientService.GetTitle(replyToMessage.Origin, null);
+                }
+                else if (replyToMessage.MessageId != 0)
+                {
+                    var localReply = FindCachedMessage(session.Id, replyToMessage.ChatId, replyToMessage.MessageId);
+                    if (localReply != null)
+                    {
+                        replyToSender = localReply.SenderId;
+                    }
+                    else if (await SendWithTimeoutAsync(session.ClientService, new GetRepliedMessage(message.ChatId, message.Id), 1000) is Message replied)
+                    {
+                        replyToSender = replied.SenderId;
+                    }
+                }
+            }
+            else if (message.ReplyTo is MessageReplyToStory replyToStory)
+            {
+                replyToSender = new MessageSenderChat(replyToStory.StoryPosterChatId);
+            }
+
+            return FormatMessageForSpeech(session.ClientService, message, replyToSender, replyToOriginTitle);
+        }
+
+        private static string FormatMessageForSpeech(
+            IClientService clientService,
+            Message message,
+            MessageSender replyToSender = null,
+            string replyToOriginTitle = null)
         {
             var chat = clientService.GetChat(message.ChatId);
-            var wrapper = new MessageWithOwner(clientService, message, chat);
-            string summary = Automation.GetSummaryWithName(wrapper, details: true);
-            if (!string.IsNullOrWhiteSpace(summary))
+            if (chat != null)
             {
-                return summary;
+                var wrapper = new MessageWithOwner(clientService, message, chat);
+                string bubbleName = MessageBubble.GetAutomationName(wrapper, replyToSender, replyToOriginTitle);
+                if (!string.IsNullOrWhiteSpace(bubbleName))
+                {
+                    return bubbleName;
+                }
             }
 
             return Automation.GetDescription(clientService, message) ?? string.Empty;
@@ -856,13 +1190,42 @@ namespace Telegram.VirtualBuffer
                 : VirtualBufferStrings.Title;
 
             long replyToId = 0;
+            string replySenderName = null;
             string replyPreview = null;
             if (reply)
             {
                 replyToId = _state.GetCursorMessageId(chatId);
+                if (replyToId <= 0)
+                {
+                    Speak(VirtualBufferStrings.NoMessages, isHotkeyReply: true);
+                    return;
+                }
+            }
+
+            FormattedText initialDraft = null;
+            if (chat?.DraftMessage?.Content is DraftMessageContentText draftText && !string.IsNullOrWhiteSpace(draftText.Text?.Text))
+            {
+                long draftReplyToId = (chat.DraftMessage.ReplyTo as InputMessageReplyToMessage)?.MessageId ?? 0;
+                if (!reply)
+                {
+                    initialDraft = draftText.Text;
+                    if (draftReplyToId != 0)
+                    {
+                        replyToId = draftReplyToId;
+                    }
+                }
+                else if (draftReplyToId == 0 || draftReplyToId == replyToId)
+                {
+                    initialDraft = draftText.Text;
+                }
+            }
+
+            if (replyToId != 0)
+            {
                 var msg = FindCachedMessage(session.Id, chatId, replyToId);
                 if (msg != null)
                 {
+                    replySenderName = session.ClientService.GetTitle(msg.SenderId);
                     replyPreview = FormatMessageForSpeech(session.ClientService, msg);
                 }
             }
@@ -871,11 +1234,14 @@ namespace Telegram.VirtualBuffer
 
             var composer = new QuickComposerWindow(
                 session.ClientService,
+                session.Resolve<INotificationsService>(),
                 session.Settings,
                 chatId,
                 chatTitle,
                 replyToId,
+                replySenderName,
                 replyPreview,
+                initialDraft,
                 GetCurrentTheme(),
                 () =>
                 {
@@ -1126,7 +1492,7 @@ namespace Telegram.VirtualBuffer
 
                 _recordSession = recordSession;
                 _recordingChat = chat;
-                _recordingClientService = session.ClientService;
+                _recordingSession = session;
                 _recordingPending = true;
                 recordSession.StartVoiceHeadless(session.ClientService, chat);
                 return;
@@ -1172,7 +1538,7 @@ namespace Telegram.VirtualBuffer
             var session = _recordSession;
             _recordSession = null;
             _recordingChat = null;
-            _recordingClientService = null;
+            _recordingSession = null;
             _recordingPending = false;
 
             if (session != null)
@@ -1188,23 +1554,22 @@ namespace Telegram.VirtualBuffer
 
         private async Task HandleSendRecordingAsync()
         {
-            if (_recordSession == null || !_recordSession.IsRecording || _recordingChat == null || _recordingClientService == null)
+            if (_recordSession == null || !_recordSession.IsRecording || _recordingChat == null || _recordingSession == null)
             {
                 Speak(VirtualBufferStrings.NotRecording, isHotkeyReply: true);
                 return;
             }
 
             StopPreviewPlayer();
-            var session = _recordSession;
-            var clientService = _recordingClientService;
+            var recordSession = _recordSession;
+            var recordingSession = _recordingSession;
             var chat = _recordingChat;
             CleanupRecordSession(cancel: false);
 
-            bool sent = await session.CompleteHeadlessAsync(clientService, chat);
+            bool sent = await recordSession.CompleteHeadlessAsync(recordingSession.ClientService, chat);
             if (sent)
             {
-                SoundEffects.Play(SoundEffect.Sent);
-                Speak(VirtualBufferStrings.RecordingSent, isHotkeyReply: true);
+                recordingSession.Resolve<INotificationsService>()?.PlaySound(true);
             }
             else
             {
@@ -1276,7 +1641,7 @@ namespace Telegram.VirtualBuffer
         private async Task HandleShowWindowAsync()
         {
             var active = WindowContext.Active;
-            if (active != null && active.IsForeground)
+            if (active != null && GetWindowState() == VirtualBufferWindowState.Foreground)
             {
                 if (SystemTray.IsShowing())
                 {
@@ -1309,9 +1674,16 @@ namespace Telegram.VirtualBuffer
             if (chatId != 0)
             {
                 var nav = main.GetNavigationService();
-                if (nav?.GetChatFromBackStack()?.ChatId != chatId)
+                if (nav != null && nav.GetChatFromBackStack()?.ChatId != chatId)
                 {
-                    nav?.NavigateToChat(chatId);
+                    if (nav.Session.ClientService.TryGetChat(chatId, out Chat chat))
+                    {
+                        nav.NavigateToChat(chat, force: false, clearBackStack: true);
+                    }
+                    else
+                    {
+                        nav.NavigateToChat(chatId, force: false);
+                    }
                 }
             }
         }
@@ -1342,7 +1714,7 @@ namespace Telegram.VirtualBuffer
 
                 var msg = update.Message;
                 var buffer = GetOrCreateBuffer(session.Id, msg.ChatId);
-                if (buffer.InitialLoaded)
+                if (buffer.InitialLoaded && !buffer.HasMoreNewerHistory)
                 {
                     // Append without moving the cursor.
                     int existing = buffer.Messages.FindIndex(m => m.Id == msg.Id);
@@ -1387,7 +1759,7 @@ namespace Telegram.VirtualBuffer
                 var route = Speak(announcement, isHotkeyReply: false);
                 if (route == SpeechRoute.Prism && !AppSettings.VirtualBufferShowToasts)
                 {
-                    SoundEffects.Play(SoundEffect.Received);
+                    session.Resolve<INotificationsService>()?.PlaySound(false);
                 }
             });
         }
@@ -1411,7 +1783,7 @@ namespace Telegram.VirtualBuffer
                     {
                         buffer.Messages[idx] = msg;
                     }
-                    else if (buffer.InitialLoaded)
+                    else if (buffer.InitialLoaded && !buffer.HasMoreNewerHistory)
                     {
                         buffer.Messages.Add(msg);
                     }

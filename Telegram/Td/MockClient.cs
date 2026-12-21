@@ -119,9 +119,6 @@ namespace Telegram.Td
             (AppIdentity.FamilyName.IndexOf(".Screenshots_", StringComparison.Ordinal) >= 0
 #if UNPACKAGED
             || Environment.UserName == "WDAGUtilityAccount"
-#if DEBUG
-            || string.Equals(Environment.GetEnvironmentVariable("UNIGRAM_MOCK_SCENARIO"), "1", StringComparison.Ordinal)
-#endif
 #endif
             ) && System.IO.File.Exists(System.IO.Path.Combine(Folder, "scenario.json"));
 

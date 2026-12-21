@@ -48,42 +48,49 @@ namespace Telegram.Controls.Messages
 
         public override string GetAutomationName()
         {
-            if (_reaction is MessageReaction interaction)
+            return _message != null && _reaction != null
+                ? GetAutomationName(_message.ClientService, _reaction)
+                : null;
+        }
+
+        internal static string GetAutomationName(IClientService clientService, MessageReaction interaction)
+        {
+            if (clientService == null || interaction == null)
             {
-                string GetAutomationName(MessageSender sender, string emoji)
-                {
-                    if (_message.ClientService.TryGetUser(sender, out Td.Api.User user))
-                    {
-                        if (user.Id == _message.ClientService.Options.MyId)
-                        {
-                            return string.Format(Strings.AccDescrYouReactedWith, emoji);
-                        }
-
-                        return string.Format(Strings.AccDescrReactedWith, user.FullName(true), emoji);
-                    }
-                    else if (_message.ClientService.TryGetChat(sender, out Chat chat))
-                    {
-                        return string.Format(Strings.AccDescrReactedWith, chat.Title, emoji);
-                    }
-
-                    return Locale.Declension(Strings.R.AccDescrNumberOfPeopleReactions, interaction.TotalCount, emoji);
-                }
-
-                if (interaction.Type is ReactionTypeEmoji emoji)
-                {
-                    return interaction.TotalCount > 1 || interaction.RecentSenderIds.Count == 0
-                        ? Locale.Declension(Strings.R.AccDescrNumberOfPeopleReactions, interaction.TotalCount, emoji.Emoji)
-                        : GetAutomationName(interaction.RecentSenderIds[0], emoji.Emoji);
-                }
-                else
-                {
-                    return interaction.TotalCount > 1 || interaction.RecentSenderIds.Count == 0
-                        ? Locale.Declension(Strings.R.AccDescrNumberOfPeopleReactions, interaction.TotalCount, Strings.AccDescrCustomEmoji2)
-                        : GetAutomationName(interaction.RecentSenderIds[0], Strings.AccDescrCustomEmoji2);
-                }
+                return null;
             }
 
-            return null;
+            string GetSenderAutomationName(MessageSender sender, string emoji)
+            {
+                if (clientService.TryGetUser(sender, out Td.Api.User user))
+                {
+                    if (user.Id == clientService.Options.MyId)
+                    {
+                        return string.Format(Strings.AccDescrYouReactedWith, emoji);
+                    }
+
+                    return string.Format(Strings.AccDescrReactedWith, user.FullName(true), emoji);
+                }
+                else if (clientService.TryGetChat(sender, out Chat chat))
+                {
+                    return string.Format(Strings.AccDescrReactedWith, chat.Title, emoji);
+                }
+
+                return Locale.Declension(Strings.R.AccDescrNumberOfPeopleReactions, interaction.TotalCount, emoji);
+            }
+
+            if (interaction.Type is ReactionTypeEmoji emoji)
+            {
+                return interaction.TotalCount > 1 || interaction.RecentSenderIds.Count == 0
+                    ? Locale.Declension(Strings.R.AccDescrNumberOfPeopleReactions, interaction.TotalCount, emoji.Emoji)
+                    : GetSenderAutomationName(interaction.RecentSenderIds[0], emoji.Emoji);
+            }
+            else
+            {
+                return interaction.TotalCount > 1 || interaction.RecentSenderIds.Count == 0
+                    ? Locale.Declension(Strings.R.AccDescrNumberOfPeopleReactions, interaction.TotalCount, Strings.AccDescrCustomEmoji2)
+                    : GetSenderAutomationName(interaction.RecentSenderIds[0], Strings.AccDescrCustomEmoji2);
+            }
         }
 
         protected MessageViewModel _message;
