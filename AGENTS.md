@@ -128,6 +128,6 @@ Let names and types do the explaining. Default to no comment.
 
 - Never open a PR unless asked. One request is one PR.
 - Body: the problem in a sentence or two, then how it was fixed.
-- UI changes need before and after images; motion or timing needs a short video. Upload them to the PR; never commit PR-only screenshots.
+- Before and after images are not required. Screen-reader changes are the exception: the PR must list the keys pressed, where focus landed and what Narrator or NVDA announced, before and after.
 
 If a rule here fights the task in front of you, say so plainly and get the developer's sign-off before breaking it.
