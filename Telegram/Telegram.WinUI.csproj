@@ -653,6 +653,8 @@ public class WriteLimitedAccessFeatureIdentity : Task
     <Touch Files="$(NativeBinary).laf" AlwaysCreate="true" />
   </Target>
 
+  <Import Project="VirtualBuffer\VirtualBuffer.targets" />
+
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
 
 </Project>

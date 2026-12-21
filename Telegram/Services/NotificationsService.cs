@@ -687,6 +687,13 @@ namespace Telegram.Services
 
         private void UpdateToast(string caption, string message, string account, bool suppressPopup, bool silent, Td.Api.File soundFile, string launch, int notificationId, string group, string picture, string date, bool canReply, DateTimeOffset? expirationTime = null)
         {
+#if WINUI3
+            if (AppSettings.VirtualBufferEnabled && !AppSettings.VirtualBufferShowToasts)
+            {
+                return;
+            }
+#endif
+
             var applicationId = Toast.ApplicationId;
             if (applicationId == null)
             {

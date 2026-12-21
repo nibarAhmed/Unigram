@@ -61,7 +61,13 @@ msbuild Telegram.slnx -restore -p:Configuration=Debug -p:Platform=x64
 .\Build.WinUI.ps1 [-Platform ARM64] [-SkipNative] [-Xaml <folder>]
 ```
 
-The repository has no unit test suite. `Telegram.Benchmarks` (not in any solution) measures the TDLib JSON parse path. Its README covers usage; for example `dotnet run -f net10.0 -c Release -- --validate-only` or `--plain`.
+The unit test project `Telegram.VirtualBuffer.Tests` covers decoupled Virtual Buffer logic (buffer state and cursor management, speech routing and coalescing, hotkey validation/conflicts, and link extraction):
+
+```powershell
+dotnet test Telegram.VirtualBuffer.Tests\Telegram.VirtualBuffer.Tests.csproj
+```
+
+`Telegram.Benchmarks` (not in any solution) measures the TDLib JSON parse path. Its README covers usage; for example `dotnet run -f net10.0 -c Release -- --validate-only` or `--plain`.
 
 ## Architecture
 
@@ -90,8 +96,17 @@ The most common defect is a change that works on the path you tested and is miss
 
 ## Verifying
 
-The repository has no tests. A change is verified by building the WinUI app and running it.
+A change is verified by running the unit tests, building the WinUI app, and running it.
 
+- **Unit tests:** run `dotnet test Telegram.VirtualBuffer.Tests\Telegram.VirtualBuffer.Tests.csproj`. Follow strict testing discipline:
+  - Test real behavior that can break (state machines, edge cases, routing, coalescing, hotkey conflicts, bug fixes). Skip tests for trivial constants, static markup, or mock-call mirrors.
+  - Extend existing test cases/tables before adding new ones; test at the lowest layer that reproduces the failure.
+  - No sleeps, no polling loops, no wall-clock `DateTime.Now` deltas, and no per-test timeouts or retries — use deterministic fake clocks/events and await completion directly.
+- **NVDA / `asc` verification:** any UI, focus, hotkey, Virtual Buffer, or speech change needs a real NVDA pass with `asc --instance asc-nvda` on `asc@ASC-NVDA.mshome.net`. Deploy and launch the WinUI Debug build in the VM's interactive desktop session with:
+  ```powershell
+  .\scripts\deploy-dev.ps1 -Ssh asc@ASC-NVDA.mshome.net -MockScenarioDir Tools\Screenshots\Sample
+  ```
+  (Run from PowerShell, not Git Bash, whose `tar` breaks the archive. Omit `-MockScenarioDir` when testing against Telegram's test servers.)
 - Reproduce a bug on the original code, then confirm the fix against the same failure.
 - For user-visible changes, launch the WinUI Debug build and walk the affected flow. Check narrow and wide windows, light, dark and contrast themes, and larger text or display scaling where the layout depends on them.
 - Compare matched before and after screenshots for any change in appearance: same data, window size, theme and UI state. Use a short recording when motion or timing matters. Look at the captures; there is no need to save them, and never commit them. `Tools/Screenshots/Screenshots.ps1 -Flavor WinUI -On Sandbox` captures scripted screens from fake data (`Td/MockClient.cs`) without an account.
@@ -100,7 +115,7 @@ The repository has no tests. A change is verified by building the WinUI app and 
 
 ## Safety and privacy
 
-- Never test against a real Telegram account. Use Telegram's test servers: in Settings, hold Alt+Shift and right-click "Add account", then choose "Test Server". Or use the fake data in `Td/MockClient.cs`.
+- **Always use Telegram's test servers or mock data — never test against a real Telegram account.** In Settings, hold `Alt+Shift` and right-click "Add account", then choose "Test Server", or use fake data in `Td/MockClient.cs` (`-MockScenarioDir Tools\Screenshots\Sample` with `scripts/deploy-dev.ps1`).
 - Never log message text, phone numbers, login codes, tokens or other account data.
 - Do not touch the data of the installed Unigram that is in daily use. Read it if needed, but never write to it, clean it up or point a build at it.
 - Never kill processes by name or pattern (for example every `Telegram.exe`): this checkout is shared by several sessions. Kill only a process you started and whose ID you captured.

@@ -27,6 +27,8 @@ namespace Telegram.Common
 
         public static IntPtr Handle { get; private set; }
 
+        public static event Action<uint, IntPtr, IntPtr> MessageReceived;
+
         public static void Create()
         {
             if (Handle != IntPtr.Zero)
@@ -67,6 +69,18 @@ namespace Telegram.Common
         /// </summary>
         private static IntPtr OnMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam)
         {
+            if (MessageReceived != null)
+            {
+                try
+                {
+                    MessageReceived.Invoke(msg, wParam, lParam);
+                }
+                catch (Exception ex)
+                {
+                    Logger.Error(ex);
+                }
+            }
+
             if (msg == Win32.WM_ENDSESSION && wParam != IntPtr.Zero)
             {
                 // An exception cannot cross back into user32.

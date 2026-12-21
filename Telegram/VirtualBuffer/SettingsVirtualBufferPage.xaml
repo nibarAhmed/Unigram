@@ -1,0 +1,47 @@
+<local:HostedPage x:Class="Telegram.VirtualBuffer.SettingsVirtualBufferPage"
+                  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:local="using:Telegram.Views"
+                  xmlns:controls="using:Telegram.Controls"
+                  xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+                  xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                  mc:Ignorable="d">
+
+    <Grid Background="{ThemeResource SettingsPageBackground}">
+        <ScrollViewer x:Name="ScrollingHost"
+                      VerticalScrollBarVisibility="Auto"
+                      VerticalScrollMode="Auto">
+            <controls:SettingsPanel>
+                <controls:HeaderedControl x:Name="MainSection">
+                    <CheckBox x:Name="EnableCheckBox"
+                              Checked="EnableCheckBox_Changed"
+                              Unchecked="EnableCheckBox_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="ShowNotificationsCheckBox"
+                              Checked="ShowNotificationsCheckBox_Changed"
+                              Unchecked="ShowNotificationsCheckBox_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="SpeakActionsCheckBox"
+                              Checked="SpeakActionsCheckBox_Changed"
+                              Unchecked="SpeakActionsCheckBox_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+                </controls:HeaderedControl>
+
+                <controls:HeaderedControl x:Name="SpeechModeSection">
+                    <ComboBox x:Name="SpeechModeComboBox"
+                              SelectionChanged="SpeechModeComboBox_SelectionChanged"
+                              HorizontalAlignment="Stretch"
+                              Margin="16,8" />
+                </controls:HeaderedControl>
+
+                <controls:HeaderedControl>
+                    <controls:SettingsButton x:Name="ShortcutsButton"
+                                             Click="ShortcutsButton_Click"
+                                             Glyph="&#xF78F;" />
+                </controls:HeaderedControl>
+            </controls:SettingsPanel>
+        </ScrollViewer>
+    </Grid>
+</local:HostedPage>

@@ -135,11 +135,13 @@ namespace Telegram
                 SynchronizationContext.SetSynchronizationContext(context);
 
                 _ = new App();
+                Telegram.VirtualBuffer.VirtualBufferHost.Current.Start(_dispatcher);
             });
 
             // Every Application.Exit ends up here: Exit on the notification area icon, the last
             // window closing without it, an update. The process exit would otherwise end TDLib in
             // the middle of whatever it was writing.
+            Telegram.VirtualBuffer.VirtualBufferHost.Current.Dispose();
             BeginExit(force: true);
             LifetimeService.Current.CloseAll();
         }

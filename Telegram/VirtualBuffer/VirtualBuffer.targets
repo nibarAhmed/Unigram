@@ -1,0 +1,32 @@
+<Project>
+  <PropertyGroup>
+    <VirtualBufferPrismVersion Condition="'$(VirtualBufferPrismVersion)' == ''">0.18.4</VirtualBufferPrismVersion>
+    <_VirtualBufferPrismArch Condition="'$(Platform)' == 'ARM64'">arm64</_VirtualBufferPrismArch>
+    <_VirtualBufferPrismArch Condition="'$(_VirtualBufferPrismArch)' == ''">x64</_VirtualBufferPrismArch>
+    <_VirtualBufferPrismCacheDir>$(MSBuildThisFileDirectory)..\$(BaseIntermediateOutputPath)prism\$(_VirtualBufferPrismArch)\</_VirtualBufferPrismCacheDir>
+    <_VirtualBufferPrismZip>$(_VirtualBufferPrismCacheDir)prism-windows-$(_VirtualBufferPrismArch).zip</_VirtualBufferPrismZip>
+    <_VirtualBufferPrismExtractDir>$(_VirtualBufferPrismCacheDir)extracted\</_VirtualBufferPrismExtractDir>
+    <_VirtualBufferPrismDll Condition="'$(TelegramPrismDir)' != ''">$([MSBuild]::EnsureTrailingSlash('$(TelegramPrismDir)'))prism.dll</_VirtualBufferPrismDll>
+    <_VirtualBufferPrismDll Condition="'$(_VirtualBufferPrismDll)' == ''">$(_VirtualBufferPrismExtractDir)dynamic\release\bin\prism.dll</_VirtualBufferPrismDll>
+  </PropertyGroup>
+
+  <Target Name="EnsureVirtualBufferPrismDll" BeforeTargets="AssignTargetPaths;GetCopyToOutputDirectoryItems;ComputeFilesToPublish" Condition="'$(TelegramPrismDir)' == '' and !Exists('$(_VirtualBufferPrismDll)')">
+    <MakeDir Directories="$(_VirtualBufferPrismCacheDir)" />
+    <DownloadFile SourceUrl="https://github.com/ethindp/prism/releases/download/v$(VirtualBufferPrismVersion)/prism-windows-$(_VirtualBufferPrismArch).zip"
+                  DestinationFolder="$(_VirtualBufferPrismCacheDir)"
+                  SkipUnchangedFiles="true" />
+    <Unzip SourceFiles="$(_VirtualBufferPrismZip)"
+           DestinationFolder="$(_VirtualBufferPrismExtractDir)"
+           OverwriteReadOnlyFiles="true" />
+  </Target>
+
+  <Target Name="IncludeVirtualBufferPrismDll" AfterTargets="EnsureVirtualBufferPrismDll" BeforeTargets="AssignTargetPaths;GetCopyToOutputDirectoryItems;ComputeFilesToPublish">
+    <Error Condition="!Exists('$(_VirtualBufferPrismDll)')" Text="prism.dll not found at '$(_VirtualBufferPrismDll)'." />
+    <ItemGroup>
+      <Content Include="$(_VirtualBufferPrismDll)"
+               Link="prism.dll"
+               CopyToOutputDirectory="PreserveNewest"
+               CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+</Project>

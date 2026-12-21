@@ -1,0 +1,84 @@
+//
+// Copyright (c) Fela Ameghino 2015-2026
+//
+// Distributed under the GNU General Public License v3.0. (See accompanying
+// file LICENSE or copy at https://www.gnu.org/licenses/gpl-3.0.txt)
+//
+
+#if WINUI3
+using System;
+using Telegram.Services.Settings;
+using Telegram.VirtualBuffer.Core;
+
+namespace Telegram.Services
+{
+    public static partial class AppSettings
+    {
+        public static event EventHandler VirtualBufferSettingsChanged;
+
+        private static bool? _virtualBufferEnabled;
+        public static bool VirtualBufferEnabled
+        {
+            get => _virtualBufferEnabled ??= _local.GetValueOrDefault("VirtualBufferEnabled", false);
+            set
+            {
+                if (VirtualBufferEnabled == value)
+                {
+                    return;
+                }
+
+                _local.AddOrUpdateValue(ref _virtualBufferEnabled, "VirtualBufferEnabled", value);
+                VirtualBufferSettingsChanged?.Invoke(null, EventArgs.Empty);
+            }
+        }
+
+        private static bool? _virtualBufferShowToasts;
+        public static bool VirtualBufferShowToasts
+        {
+            get => _virtualBufferShowToasts ??= _local.GetValueOrDefault("VirtualBufferShowToasts", false);
+            set
+            {
+                if (VirtualBufferShowToasts == value)
+                {
+                    return;
+                }
+
+                _local.AddOrUpdateValue(ref _virtualBufferShowToasts, "VirtualBufferShowToasts", value);
+                VirtualBufferSettingsChanged?.Invoke(null, EventArgs.Empty);
+            }
+        }
+
+        private static int? _virtualBufferSpeechMode;
+        public static VirtualBufferSpeechMode VirtualBufferSpeechMode
+        {
+            get => (VirtualBufferSpeechMode)(_virtualBufferSpeechMode ??= _local.GetValueOrDefault("VirtualBufferSpeechMode", (int)VirtualBufferSpeechMode.All));
+            set
+            {
+                if (VirtualBufferSpeechMode == value)
+                {
+                    return;
+                }
+
+                _local.AddOrUpdateValue(ref _virtualBufferSpeechMode, "VirtualBufferSpeechMode", (int)value);
+                VirtualBufferSettingsChanged?.Invoke(null, EventArgs.Empty);
+            }
+        }
+
+        private static bool? _virtualBufferSpeakChatActions;
+        public static bool VirtualBufferSpeakChatActions
+        {
+            get => _virtualBufferSpeakChatActions ??= _local.GetValueOrDefault("VirtualBufferSpeakChatActions", false);
+            set
+            {
+                if (VirtualBufferSpeakChatActions == value)
+                {
+                    return;
+                }
+
+                _local.AddOrUpdateValue(ref _virtualBufferSpeakChatActions, "VirtualBufferSpeakChatActions", value);
+                VirtualBufferSettingsChanged?.Invoke(null, EventArgs.Empty);
+            }
+        }
+    }
+}
+#endif

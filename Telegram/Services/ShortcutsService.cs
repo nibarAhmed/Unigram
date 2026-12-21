@@ -368,6 +368,10 @@ namespace Telegram.Services
 
         public ShortcutsService()
         {
+#if WINUI3
+            RegisterVirtualBufferCommands();
+#endif
+
             _commandNames = new Dictionary<ShortcutCommand, string>(_commandByName.Count);
 
             foreach (var pair in _commandByName)
@@ -495,7 +499,26 @@ namespace Telegram.Services
             var shortcut = new Shortcut(modifiers, key);
             if (_commands.TryGetValue(shortcut, out var value))
             {
+#if WINUI3
+                List<ShortcutCommand> local = null;
+                foreach (var cmd in value)
+                {
+                    if (!IsGlobalCommand(cmd))
+                    {
+                        local ??= new List<ShortcutCommand>(value.Count);
+                        local.Add(cmd);
+                    }
+                }
+
+                if (local == null || local.Count == 0)
+                {
+                    return null;
+                }
+
+                return new InvokedShortcut(modifiers, key, local);
+#else
                 return new InvokedShortcut(modifiers, key, value);
+#endif
             }
 
             return null;
@@ -532,6 +555,13 @@ namespace Telegram.Services
                 shortcut = null;
                 return false;
             }
+#if WINUI3
+            if (key is VirtualKey.Insert or VirtualKey.CapitalLock)
+            {
+                shortcut = null;
+                return false;
+            }
+#endif
 
             if (key is VirtualKey.Control or VirtualKey.LeftControl or VirtualKey.RightControl)
             {
@@ -574,6 +604,10 @@ namespace Telegram.Services
 
                 result.Add(items);
             }
+
+#if WINUI3
+            AppendVirtualBufferShortcuts(result);
+#endif
 
             return result;
         }
@@ -683,6 +717,9 @@ namespace Telegram.Services
             Add(shortcut, command);
 
             await SaveCustomAsync();
+#if WINUI3
+            RaiseGlobalBindingsChanged();
+#endif
         }
 
         public async Task UnbindAsync(ShortcutCommand command)
@@ -690,6 +727,9 @@ namespace Telegram.Services
             Remove(command);
 
             await SaveCustomAsync();
+#if WINUI3
+            RaiseGlobalBindingsChanged();
+#endif
         }
 
         public async Task ResetAsync(ShortcutCommand command)
@@ -705,6 +745,9 @@ namespace Telegram.Services
             }
 
             await SaveCustomAsync();
+#if WINUI3
+            RaiseGlobalBindingsChanged();
+#endif
         }
 
         public async Task ResetAllAsync()
@@ -729,6 +772,9 @@ namespace Telegram.Services
                 // The table is already back to its defaults; a file left behind would only come
                 // back on the next launch, and the next edit rewrites it anyway.
             }
+#if WINUI3
+            RaiseGlobalBindingsChanged();
+#endif
         }
 
         private static ShortcutContext ContextOf(ShortcutCommand command)
@@ -932,6 +978,9 @@ namespace Telegram.Services
 
             var result = ApplyCustom(commands);
             await SaveCustomAsync();
+#if WINUI3
+            RaiseGlobalBindingsChanged();
+#endif
 
             return result;
         }
@@ -1298,7 +1347,11 @@ namespace Telegram.Services
                 ShortcutCommand.CallToggleMicrophone => Strings.ShortcutCommandCallToggleMicrophone,
                 ShortcutCommand.CallToggleCamera => Strings.ShortcutCommandCallToggleCamera,
 
+#if WINUI3
+                _ => GetVirtualBufferLabel(command) ?? command.ToString()
+#else
                 _ => command.ToString()
+#endif
             };
         }
 
@@ -1650,6 +1703,30 @@ namespace Telegram.Services
         CallReject,
         CallToggleMicrophone,
         CallToggleCamera,
+
+        VirtualBufferPrevAccount,
+        VirtualBufferNextAccount,
+        VirtualBufferPrevChat,
+        VirtualBufferNextChat,
+        VirtualBufferFirstChat,
+        VirtualBufferLastChat,
+        VirtualBufferPrevMessage,
+        VirtualBufferNextMessage,
+        VirtualBufferFirstMessage,
+        VirtualBufferLastMessage,
+        VirtualBufferQuickCompose,
+        VirtualBufferQuickReply,
+        VirtualBufferOpenLink,
+        VirtualBufferPlayPause,
+        VirtualBufferCycleSpeed,
+        VirtualBufferRecordPauseResume,
+        VirtualBufferSendRecording,
+        VirtualBufferDiscardRecording,
+        VirtualBufferAcceptCall,
+        VirtualBufferHangUpCall,
+        VirtualBufferMuteCall,
+        VirtualBufferShowWindow,
+        VirtualBufferCycleNotificationMode,
 
         //SupportReloadTemplates,
         //SupportToggleMuted,

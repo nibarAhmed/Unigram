@@ -18,6 +18,12 @@
                     <controls:SettingsButton Content="{CustomResource ShortcutsTitle}"
                                              Click="Shortcuts_Click"
                                              Glyph="&#xF78F;" />
+
+                    <controls:SettingsButton x:Name="VirtualBuffer"
+                                             x:Load="False"
+                                             Content="Virtual buffer"
+                                             Click="VirtualBuffer_Click"
+                                             Glyph="&#xE7F5;" />
                 </controls:HeaderedControl>
 
                 <controls:StartupSwitch />

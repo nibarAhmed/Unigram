@@ -29,11 +29,22 @@ namespace Telegram.Views.Settings
             {
                 FindName(nameof(BetaUpdates));
             }
+
+#if WINUI3
+            FindName(nameof(VirtualBuffer));
+#endif
         }
 
         private void Shortcuts_Click(object sender, RoutedEventArgs e)
         {
             ViewModel.NavigationService.Navigate(typeof(SettingsShortcutsPage));
+        }
+
+        private void VirtualBuffer_Click(object sender, RoutedEventArgs e)
+        {
+#if WINUI3
+            ViewModel.NavigationService.Navigate(typeof(Telegram.VirtualBuffer.SettingsVirtualBufferPage));
+#endif
         }
     }
 }
