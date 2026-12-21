@@ -94,7 +94,7 @@ The repository has no tests. A change is verified by building the WinUI app and 
 
 - Reproduce a bug on the original code, then confirm the fix against the same failure.
 - For user-visible changes, launch the WinUI Debug build and walk the affected flow. Check narrow and wide windows, light, dark and contrast themes, and larger text or display scaling where the layout depends on them.
-- Compare matched before and after screenshots for any change in appearance: same data, window size, theme and UI state. Use a short recording when motion or timing matters. Keep captures outside the repository. `Tools/Screenshots/Screenshots.ps1 -Flavor WinUI -On Sandbox` captures scripted screens from fake data (`Td/MockClient.cs`) without an account.
+- Compare matched before and after screenshots for any change in appearance: same data, window size, theme and UI state. Use a short recording when motion or timing matters. Look at the captures; there is no need to save them, and never commit them. `Tools/Screenshots/Screenshots.ps1 -Flavor WinUI -On Sandbox` captures scripted screens from fake data (`Td/MockClient.cs`) without an account.
 - For keyboard, focus or screen-reader changes, report the keys pressed, where focus landed and what Narrator or NVDA announced.
 - In the handoff, say exactly what was built and run, and list anything you could not verify. A Roslyn syntax check (`CSharpSyntaxTree.ParseText(...).GetDiagnostics()`) catches typos, not type errors; say which one you did.
 
