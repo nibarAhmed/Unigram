@@ -333,28 +333,6 @@ namespace Telegram.VirtualBuffer
             return VirtualBufferWindowState.Background;
         }
 
-        private bool IsFocusOnMirroredList(bool forChatList)
-        {
-            var window = WindowContext.Active;
-            if (window == null || !window.IsForeground || window.XamlRoot == null)
-            {
-                return false;
-            }
-
-            var focused = FocusManager.GetFocusedElement(window.XamlRoot) as DependencyObject;
-            if (focused == null)
-            {
-                return false;
-            }
-
-            if (forChatList)
-            {
-                return focused is ChatListListViewItem || focused.GetParentOrSelf<ChatListListView>() != null;
-            }
-
-            return focused is MessageSelector || focused.GetParentOrSelf<ChatHistoryView>() != null;
-        }
-
         private void SyncFromOpenWindow()
         {
             var window = WindowContext.Active ?? WindowContext.Main;
@@ -382,7 +360,7 @@ namespace Telegram.VirtualBuffer
             }
         }
 
-        private SpeechRoute Speak(string text, bool isHotkeyReply, bool forChatList = false, bool suppressIfMirrored = false)
+        private SpeechRoute Speak(string text, bool isHotkeyReply)
         {
             if (string.IsNullOrWhiteSpace(text))
             {
@@ -390,8 +368,7 @@ namespace Telegram.VirtualBuffer
             }
 
             var windowState = GetWindowState();
-            bool focusOnMirrored = suppressIfMirrored && IsFocusOnMirroredList(forChatList);
-            var route = VirtualBufferRouter.RouteSpeech(windowState, isHotkeyReply, focusOnMirrored);
+            var route = VirtualBufferRouter.RouteSpeech(windowState, isHotkeyReply, focusOnMirroredList: false);
 
             switch (route)
             {
@@ -613,7 +590,7 @@ namespace Telegram.VirtualBuffer
                 }
             }
 
-            Speak(string.Format(VirtualBufferStrings.AccountChatsFormat, prefix, accountName, chatCount, currentChatText), isHotkeyReply: true, forChatList: true);
+            Speak(string.Format(VirtualBufferStrings.AccountChatsFormat, prefix, accountName, chatCount, currentChatText), isHotkeyReply: true);
         }
 
         private async Task HandleChatNavAsync(int delta, int edge)
@@ -637,7 +614,7 @@ namespace Telegram.VirtualBuffer
 
             if (nav.Status == VirtualBufferNavStatus.Empty)
             {
-                Speak(VirtualBufferStrings.NoChats, isHotkeyReply: true, forChatList: true);
+                Speak(VirtualBufferStrings.NoChats, isHotkeyReply: true);
                 return;
             }
 
@@ -663,7 +640,7 @@ namespace Telegram.VirtualBuffer
                 _ => string.Empty
             };
 
-            Speak(prefix + text, isHotkeyReply: true, forChatList: true);
+            Speak(prefix + text, isHotkeyReply: true);
         }
 
         private async Task HandleMessageNavAsync(int delta, int edge)
@@ -716,6 +693,10 @@ namespace Telegram.VirtualBuffer
 
                     ids = buffer.Messages.Select(m => m.Id).ToList();
                     nav = _state.FirstMessage(chatId, ids, hasMoreOlderHistory: false);
+                    if (buffer.HasMoreOlderHistory && nav.Status == VirtualBufferNavStatus.BoundaryTop)
+                    {
+                        nav = nav with { Status = VirtualBufferNavStatus.Moved };
+                    }
                 }
                 else
                 {
@@ -747,7 +728,7 @@ namespace Telegram.VirtualBuffer
                 _ => string.Empty
             };
 
-            Speak(prefix + summary, isHotkeyReply: true, forChatList: false);
+            Speak(prefix + summary, isHotkeyReply: true);
         }
 
         private ChatMessageBuffer GetOrCreateBuffer(int sessionId, long chatId)
@@ -1140,7 +1121,7 @@ namespace Telegram.VirtualBuffer
                 CleanupRecordSession(cancel: false);
 
                 var recordSession = new ChatRecordSession();
-                recordSession.RecordingStarting += OnRecordSessionStarting;
+                recordSession.RecordingStarted += OnRecordSessionStarted;
                 recordSession.RecordingStopped += OnRecordSessionStopped;
 
                 _recordSession = recordSession;
@@ -1152,11 +1133,15 @@ namespace Telegram.VirtualBuffer
             }
 
             StopPreviewPlayer();
-            await _recordSession.TogglePauseAsync();
-            Speak(_recordSession.IsPaused ? VirtualBufferStrings.RecordingPaused : VirtualBufferStrings.RecordingResumed, isHotkeyReply: true);
+            var activeRecord = _recordSession;
+            await activeRecord.TogglePauseAsync();
+            if (activeRecord == _recordSession)
+            {
+                Speak(activeRecord.IsPaused ? VirtualBufferStrings.RecordingPaused : VirtualBufferStrings.RecordingResumed, isHotkeyReply: true);
+            }
         }
 
-        private void OnRecordSessionStarting(object sender, EventArgs e)
+        private void OnRecordSessionStarted(object sender, Windows.Media.Capture.MediaCapture e)
         {
             if (sender != _recordSession)
             {
@@ -1192,7 +1177,7 @@ namespace Telegram.VirtualBuffer
 
             if (session != null)
             {
-                session.RecordingStarting -= OnRecordSessionStarting;
+                session.RecordingStarted -= OnRecordSessionStarted;
                 session.RecordingStopped -= OnRecordSessionStopped;
                 if (cancel && session.IsRecording)
                 {
@@ -1328,12 +1313,6 @@ namespace Telegram.VirtualBuffer
                 {
                     nav?.NavigateToChat(chatId);
                 }
-            }
-
-            if (main.Content is DependencyObject root && !IsFocusOnMirroredList(forChatList: false))
-            {
-                var history = FindDescendant<ChatHistoryView>(root);
-                history?.Focus(FocusState.Programmatic);
             }
         }
 
@@ -1538,26 +1517,6 @@ namespace Telegram.VirtualBuffer
             if (_buffers.TryGetValue((sessionId, chatId), out var buffer))
             {
                 return buffer.Messages.FirstOrDefault(m => m.Id == messageId);
-            }
-
-            return null;
-        }
-
-        private static T FindDescendant<T>(DependencyObject root) where T : DependencyObject
-        {
-            if (root is T match)
-            {
-                return match;
-            }
-
-            int count = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChildrenCount(root);
-            for (int i = 0; i < count; i++)
-            {
-                var found = FindDescendant<T>(Microsoft.UI.Xaml.Media.VisualTreeHelper.GetChild(root, i));
-                if (found != null)
-                {
-                    return found;
-                }
             }
 
             return null;
