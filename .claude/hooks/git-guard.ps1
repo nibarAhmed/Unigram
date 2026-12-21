@@ -102,9 +102,10 @@ try {
         return $common -and ([IO.Path]::GetFullPath($common) -eq [IO.Path]::GetFullPath($projectGitDir))
     }
 
-    # Root-relative paths, as git diff names them.
+    # Root-relative paths, as git diff names them. The root AGENTS.md and CLAUDE.md, the agent
+    # instructions, are the exception and may be committed.
     function Get-ForbiddenMarkdown([string]$dir, [string[]]$paths) {
-        $paths | Where-Object { $_ -match '\.md$' } | Where-Object {
+        $paths | Where-Object { $_ -match '\.md$' -and $_ -notmatch '^(\./)?(AGENTS|CLAUDE)\.md$' } | Where-Object {
             $_ -match '^notes/' -or -not (& git -C $dir ls-tree --name-only HEAD -- ":/$_" 2>$null)
         }
     }
@@ -117,7 +118,7 @@ try {
             ''
             'Notes worth keeping in git go to the separate private repository instead. Only the'
             'public docs already tracked outside notes/ (README, CONTRIBUTING, Documentation/, tool'
-            'READMEs, skills) may be edited.'
+            'READMEs, skills) and the root AGENTS.md and CLAUDE.md may be edited.'
         ) -join "`n")
     }
 

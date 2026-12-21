@@ -293,8 +293,10 @@ _Pvt_Extensions
 
 # Markdown is not committed here, and nor is anything in notes/: notes go to a separate private
 # repository. Ignoring a file does not untrack it, so the public docs already in the repository
-# stay as they are.
+# stay as they are. The root AGENTS.md and CLAUDE.md, the agent instructions, are committed.
 *.md
+!/AGENTS.md
+!/CLAUDE.md
 /notes/
 
 /Telegram.Native.Widgets/Generated Files
