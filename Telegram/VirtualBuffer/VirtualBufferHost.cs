@@ -428,8 +428,32 @@ namespace Telegram.VirtualBuffer
             {
                 messageId = focusedId;
             }
+            else if (GetMainPage(window)?.ViewModel is { Topics.Chat: Chat forum } main && main.Chats.SelectedItem == forum.Id)
+            {
+                // A forum showing its topics is selected while another chat's page stays open.
+                chatId = forum.Id;
+            }
 
             return new WindowPosition(nav.Session.Id, chatId, messageId);
+        }
+
+        private static MainPage GetMainPage(WindowContext window)
+        {
+            return window.RootNavigationService?.Frame?.Content as MainPage;
+        }
+
+        private static void OpenChat(WindowContext window, Chat chat)
+        {
+            var page = GetMainPage(window);
+            if (page == null)
+            {
+                window.GetNavigationService().NavigateToChat(chat, force: false, clearBackStack: true);
+            }
+            else if (page.ViewModel.Topics.Chat?.Id != chat.Id)
+            {
+                // Navigating to a forum that already shows its topics would hide them.
+                page.Navigate(chat, false);
+            }
         }
 
         private WindowContext GetWindowToFollow(ISession session)
@@ -455,7 +479,7 @@ namespace Telegram.VirtualBuffer
             var navigation = window.GetNavigationService();
             if (GetWindowPosition(window).ChatId != chat.Id || navigation.Frame?.Content is not ChatPage)
             {
-                navigation.NavigateToChat(chat, force: false, clearBackStack: true);
+                OpenChat(window, chat);
                 await Task.WhenAny(VisualUtilities.WaitForCompositionRenderedAsync(), Task.Delay(500));
             }
 
@@ -473,8 +497,8 @@ namespace Telegram.VirtualBuffer
             if (window != null
                 && messageId > 0
                 && before != target
-                && before.ChatId == chatId
-                && window.GetNavigationService().Frame?.Content is ChatPage { ViewModel: { Type: DialogType.History, TopicId: null } viewModel })
+                && window.GetNavigationService().Frame?.Content is ChatPage { ViewModel: { Type: DialogType.History, TopicId: null } viewModel }
+                && viewModel.ChatId == chatId)
             {
                 var key = viewModel.GetKey(chatId, messageId);
                 bool loaded = viewModel.Items.TryGetValue(key, out MessageViewModel item);
