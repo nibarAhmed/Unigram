@@ -33,6 +33,21 @@
                               Style="{StaticResource SettingsCheckBoxStyle}" />
                 </controls:HeaderedControl>
 
+                <controls:HeaderedControl Footer="{CustomResource VirtualBufferStayOnlineFooter}"
+                                          Header="{CustomResource VirtualBufferOnlineHeader}">
+                    <CheckBox x:Name="StayOnlineCheckBox"
+                              Content="{CustomResource VirtualBufferStayOnlineToggle}"
+                              Checked="StayOnlineCheckBox_Changed"
+                              Unchecked="StayOnlineCheckBox_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <ComboBox x:Name="IdleMinutesComboBox"
+                              Header="{CustomResource VirtualBufferIdleTimeout}"
+                              SelectionChanged="IdleMinutesComboBox_SelectionChanged"
+                              HorizontalAlignment="Stretch"
+                              Margin="16,8" />
+                </controls:HeaderedControl>
+
                 <controls:HeaderedControl Header="{CustomResource VirtualBufferSpeechModeLabel}">
                     <ComboBox x:Name="SpeechModeComboBox"
                               SelectionChanged="SpeechModeComboBox_SelectionChanged"

@@ -14059,6 +14059,10 @@
     <string name="VirtualBufferSpeechModeAll">All messages</string>
     <string name="VirtualBufferSpeechModeMentionsRepliesPrivate">Mentions, replies and private chats</string>
     <string name="VirtualBufferSpeakChatActionsToggle">Speak typing and recording in current chat</string>
+    <string name="VirtualBufferOnlineHeader">Online status</string>
+    <string name="VirtualBufferStayOnlineToggle">Stay online while active at PC</string>
+    <string name="VirtualBufferStayOnlineFooter">While you use this PC, you appear online and your other devices stay quiet, even when Telegram is in the background. When you lock the PC or stop using it for this long, their notifications resume.</string>
+    <string name="VirtualBufferIdleTimeout">Idle timeout</string>
     <string name="VirtualBufferChatFormatHeader">Chat announcement</string>
     <string name="VirtualBufferChatFormatFooter">Choose what is spoken when switching chats in the virtual buffer. Chat title is always included.</string>
     <string name="VirtualBufferUseUnigramChatFormatToggle">Use Unigram\'s default chat format</string>

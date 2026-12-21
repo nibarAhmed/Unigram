@@ -86,6 +86,7 @@ dotnet test Telegram.VirtualBuffer.Tests\Telegram.VirtualBuffer.Tests.csproj --f
 - **Virtual Buffer** (`Telegram/VirtualBuffer/`, WinUI only) lets screen-reader users move through accounts, chats and messages with global hotkeys while the app is in the background or tray.
   - `VirtualBufferHost` is one per process, started from `Program.WinUI.cs`. It subscribes to every session's aggregator and keys its message buffers by session and chat.
   - `VirtualBufferRouter` picks the speech output: Prism (`prism.dll`) in the background, UIA notifications in the foreground, silence when Windows or the app's passcode is locked.
+  - While "Stay online while active at PC" is on, `OnlinePresence` owns the active account's `Options.Online`, from system idle time and the Windows lock. Window activation only sets it when `TryUpdateOnline` returns false.
   - Its hotkeys are `ShortcutCommand`s, so they are rebound in the normal shortcuts settings. `GlobalHotkeyManager` registers them, and `ShortcutsService` leaves them out of in-app key handling.
   - `Core/` is compiled directly into the test project: keep it free of WinUI, TDLib and app types, and put testable logic there.
   - `VirtualBuffer.targets` downloads Prism at build time against a pinned SHA256. A version bump needs new x64 and ARM64 hashes; `-p:TelegramPrismDir=<folder>` uses a local copy.
