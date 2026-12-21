@@ -14,6 +14,7 @@ using System.Threading.Tasks;
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation.Peers;
+using Microsoft.UI.Xaml.Media;
 using Telegram.Collections;
 using Telegram.Common;
 using Telegram.Common.Chats;
@@ -80,6 +81,8 @@ namespace Telegram.VirtualBuffer
             return items;
         }
 
+        private readonly record struct WindowPosition(int SessionId, long ChatId, long MessageId);
+
         private sealed class ChatMessageBuffer
         {
             public List<Message> Messages { get; } = new();
@@ -132,8 +135,7 @@ namespace Telegram.VirtualBuffer
         private readonly Dictionary<(int SessionId, long ChatId), ChatMessageBuffer> _buffers = new();
         private readonly Dictionary<int, SessionSubscription> _subscriptions = new();
         private readonly SemaphoreSlim _navGate = new(1, 1);
-        private (int SessionId, long ChatId) _lastSyncedOpenChat;
-        private (int SessionId, long ChatId, long MessageId) _lastSyncedWindowFocus;
+        private WindowPosition _notFollowedFrom;
 
         private DispatcherQueue _dispatcher;
         private GlobalHotkeyManager _hotkeys;
@@ -220,6 +222,7 @@ namespace Telegram.VirtualBuffer
             _prism.SetLocked(_hotkeys.IsSessionLocked);
 
             LifetimeService.Current.SessionsChanged += OnSessionsChanged;
+            FocusManager.GotFocus += OnGotFocus;
 
             if (LifetimeService.Current.Shortcuts is ShortcutsService shortcuts)
             {
@@ -247,6 +250,7 @@ namespace Telegram.VirtualBuffer
             _activationEpoch++;
 
             LifetimeService.Current.SessionsChanged -= OnSessionsChanged;
+            FocusManager.GotFocus -= OnGotFocus;
 
             if (LifetimeService.Current.Shortcuts is ShortcutsService shortcuts)
             {
@@ -270,11 +274,15 @@ namespace Telegram.VirtualBuffer
             }
             _subscriptions.Clear();
             _buffers.Clear();
-            _lastSyncedOpenChat = default;
-            _lastSyncedWindowFocus = default;
+            _notFollowedFrom = default;
 
             _prism?.Dispose();
             _prism = null;
+        }
+
+        private void OnGotFocus(object sender, FocusManagerGotFocusEventArgs e)
+        {
+            _notFollowedFrom = default;
         }
 
         private void OnSessionsChanged(object sender, EventArgs e)
@@ -388,45 +396,107 @@ namespace Telegram.VirtualBuffer
         {
             try
             {
-                var window = WindowContext.Active ?? WindowContext.Main;
-                if (window == null)
+                var position = GetWindowPosition(WindowContext.Active);
+                if (position.ChatId == 0 || position == _notFollowedFrom)
                 {
                     return;
                 }
 
-                var nav = window.GetNavigationService();
-                var session = nav?.Session;
-                if (session == null)
-                {
-                    return;
-                }
-
-                long openChatId = nav.GetChatFromBackStack()?.ChatId ?? 0;
-                var chatKey = (session.Id, openChatId);
-                if (chatKey != _lastSyncedOpenChat)
-                {
-                    _lastSyncedOpenChat = chatKey;
-                    if (openChatId != 0)
-                    {
-                        _state.SyncSelectedChat(session.Id, openChatId);
-                    }
-                }
-
-                if (window.XamlRoot != null
-                    && TryGetFocusedMessage(FocusManager.GetFocusedElement(window.XamlRoot) as DependencyObject, out long msgChatId, out long msgId))
-                {
-                    var focusKey = (session.Id, msgChatId, msgId);
-                    if (focusKey != _lastSyncedWindowFocus)
-                    {
-                        _lastSyncedWindowFocus = focusKey;
-                        _state.SyncFocusedMessage(session.Id, msgChatId, msgId);
-                    }
-                }
+                _notFollowedFrom = default;
+                _state.SyncFocusedMessage(position.SessionId, position.ChatId, position.MessageId);
             }
             catch (Exception ex)
             {
                 Logger.Error(ex);
             }
+        }
+
+        private static WindowPosition GetWindowPosition(WindowContext window)
+        {
+            var nav = window?.GetNavigationService();
+            if (nav?.Session == null)
+            {
+                return default;
+            }
+
+            long chatId = nav.GetChatFromBackStack()?.ChatId ?? 0;
+            long messageId = 0;
+
+            if (window.XamlRoot != null
+                && TryGetFocusedMessage(FocusManager.GetFocusedElement(window.XamlRoot) as DependencyObject, out long focusedChatId, out long focusedId)
+                && focusedChatId == chatId)
+            {
+                messageId = focusedId;
+            }
+
+            return new WindowPosition(nav.Session.Id, chatId, messageId);
+        }
+
+        private WindowContext GetWindowToFollow(ISession session)
+        {
+            var window = WindowContext.Active;
+            return GetWindowState() == VirtualBufferWindowState.Foreground
+                && window.XamlRoot != null
+                && window.GetNavigationService()?.Session?.Id == session.Id
+                && !VisualTreeHelper.GetOpenPopupsForXamlRoot(window.XamlRoot).Any(x => x.Child is ModalPopup or OverlayWindow)
+                ? window
+                : null;
+        }
+
+        private async Task FollowChatAsync(ISession session, Chat chat)
+        {
+            var window = GetWindowToFollow(session);
+            if (window == null)
+            {
+                _notFollowedFrom = GetWindowPosition(WindowContext.Active);
+                return;
+            }
+
+            var navigation = window.GetNavigationService();
+            if (GetWindowPosition(window).ChatId != chat.Id || navigation.Frame?.Content is not ChatPage)
+            {
+                navigation.NavigateToChat(chat, force: false, clearBackStack: true);
+                await Task.WhenAny(VisualUtilities.WaitForCompositionRenderedAsync(), Task.Delay(500));
+            }
+
+            var position = GetWindowPosition(window);
+            _notFollowedFrom = position.ChatId == chat.Id ? default : position;
+        }
+
+        // True when focus moved to the message, which the screen reader then reads by itself.
+        private async Task<bool> FollowMessageAsync(ISession session, long chatId, long messageId)
+        {
+            var target = new WindowPosition(session.Id, chatId, messageId);
+            var window = GetWindowToFollow(session);
+            var before = GetWindowPosition(window ?? WindowContext.Active);
+
+            if (window != null
+                && messageId > 0
+                && before != target
+                && before.ChatId == chatId
+                && window.GetNavigationService().Frame?.Content is ChatPage { ViewModel: { Type: DialogType.History, TopicId: null } viewModel })
+            {
+                var key = viewModel.GetKey(chatId, messageId);
+                bool loaded = viewModel.Items.TryGetValue(key, out MessageViewModel item);
+                if (!loaded)
+                {
+                    await viewModel.LoadMessageSliceAsync(null, messageId, disableAnimation: true);
+                    viewModel.Items.TryGetValue(key, out item);
+                }
+
+                // An album is one item that carries the id of its first message. Loading focuses it
+                // whichever of its messages was asked for, so that has to be waited for.
+                if (item != null && (item.Id == messageId || !loaded) && viewModel.HistoryField is { } history)
+                {
+                    var scrolled = new TaskCompletionSource<bool>();
+                    history.ScrollToItem(item, VerticalAlignment.Center, new MessageBubbleHighlightOptions(highlight: false), disableAnimation: true, tsc: scrolled);
+                    await Task.WhenAny(scrolled.Task, Task.Delay(1000));
+                }
+            }
+
+            var after = GetWindowPosition(window ?? WindowContext.Active);
+            _notFollowedFrom = after == target ? default : after;
+            return after == target && before != target;
         }
 
         private static bool TryGetFocusedMessage(DependencyObject element, out long chatId, out long messageId)
@@ -465,7 +535,7 @@ namespace Telegram.VirtualBuffer
                     break;
                 }
 
-                current = Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(current);
+                current = VisualTreeHelper.GetParent(current);
             }
 
             chatId = 0;
@@ -557,7 +627,8 @@ namespace Telegram.VirtualBuffer
 
             try
             {
-                if (GetWindowState() == VirtualBufferWindowState.Foreground)
+                // While a step is still being followed, the window is behind the buffer.
+                if (_navGate.CurrentCount > 0 && GetWindowState() == VirtualBufferWindowState.Foreground)
                 {
                     SyncFromOpenWindow();
                 }
@@ -754,6 +825,7 @@ namespace Telegram.VirtualBuffer
             string prefix = BoundaryPrefix(nav.Status);
 
             Speak(prefix + text, isHotkeyReply: true);
+            await FollowChatAsync(session, chat);
         }
 
         private static string BoundaryPrefix(VirtualBufferNavStatus status)
@@ -945,6 +1017,9 @@ namespace Telegram.VirtualBuffer
             var landed = timeline[landedIndex];
             string prefix = BoundaryPrefix(nav.Status);
 
+            // Unigram can't move focus to a date header, so this only notes where the window stayed.
+            bool followed = await FollowMessageAsync(session, chatId, landed.Id);
+
             if (landed.DividerDate.HasValue)
             {
                 string dividerText = Formatter.DayGrouping(landed.DividerDate.Value);
@@ -955,7 +1030,7 @@ namespace Telegram.VirtualBuffer
             var message = landed.Message;
             session.ClientService.ViewMessages(chatId, null, new long[] { message.Id }, new MessageSourceChatHistory(), forceRead: true);
 
-            string summary = await FormatMessageForSpeechAsync(session, message);
+            string summary = followed ? null : await FormatMessageForSpeechAsync(session, message);
             Speak(prefix + summary, isHotkeyReply: true);
         }
 
