@@ -104,6 +104,7 @@ namespace Telegram.VirtualBuffer
                 session.Aggregator
                     .Subscribe<UpdateNewMessage>(this, Handle)
                     .Subscribe<UpdateMessageContent>(Handle)
+                    .Subscribe<UpdateMessageContentOpened>(Handle)
                     .Subscribe<UpdateMessageEdited>(Handle)
                     .Subscribe<UpdateMessageInteractionInfo>(Handle)
                     .Subscribe<UpdateMessageSendSucceeded>(Handle)
@@ -113,6 +114,17 @@ namespace Telegram.VirtualBuffer
 
             private void Handle(UpdateNewMessage update) => _host.OnNewMessage(Session, update);
             private void Handle(UpdateMessageContent update) => _host.UpdateCachedMessage(Session, update.ChatId, update.MessageId, message => message.Content = update.NewContent);
+            private void Handle(UpdateMessageContentOpened update) => _host.UpdateCachedMessage(Session, update.ChatId, update.MessageId, message =>
+            {
+                if (message.Content is MessageVoiceNote voiceNote)
+                {
+                    voiceNote.IsListened = true;
+                }
+                else if (message.Content is MessageVideoNote videoNote)
+                {
+                    videoNote.IsViewed = true;
+                }
+            });
             private void Handle(UpdateMessageEdited update) => _host.UpdateCachedMessage(Session, update.ChatId, update.MessageId, message =>
             {
                 message.EditDate = update.EditDate;
