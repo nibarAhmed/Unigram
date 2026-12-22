@@ -282,7 +282,12 @@ namespace Telegram.VirtualBuffer
             UpdatePresence();
 
             LifetimeService.Current.SessionsChanged -= OnSessionsChanged;
-            FocusManager.GotFocus -= OnGotFocus;
+
+            // Disposed after Application.Start returns: XAML is gone, and this would throw.
+            if (!_disposed)
+            {
+                FocusManager.GotFocus -= OnGotFocus;
+            }
 
             if (LifetimeService.Current.Shortcuts is ShortcutsService shortcuts)
             {
