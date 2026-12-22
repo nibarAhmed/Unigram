@@ -1368,7 +1368,7 @@ namespace Telegram.Views.Host
             _navigationService.NavigateToInvoice(new InputInvoiceName(value));
         }
 
-        private void OpenExternalLink(JsonObject eventData)
+        private async void OpenExternalLink(JsonObject eventData)
         {
             // Ignoring try_instant_view for now
             var value = eventData.GetNamedString("url", string.Empty);
@@ -1377,7 +1377,40 @@ namespace Telegram.Views.Host
                 return;
             }
 
+            if (Uri.TryCreate(value, UriKind.Absolute, out Uri uri) && !MessageHelper.IsWebUrl(uri))
+            {
+                if (IsAllowedProtocol(uri))
+                {
+                    try
+                    {
+                        await Windows.System.Launcher.LaunchUriAsync(uri);
+                    }
+                    catch { }
+                }
+
+                return;
+            }
+
             MessageHelper.OpenUrl(null, null, value);
+        }
+
+        private bool IsAllowedProtocol(Uri uri)
+        {
+            // The app's own schemes would come back as links opened from outside it.
+            if (MessageHelper.IsTelegramScheme(uri) || uri.Scheme == "tonsite")
+            {
+                return false;
+            }
+
+            foreach (var protocol in _clientService.Options.WebAppAllowedProtocols.Split(' '))
+            {
+                if (string.Equals(protocol, uri.Scheme, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private void OpenInternalLink(JsonObject eventData)

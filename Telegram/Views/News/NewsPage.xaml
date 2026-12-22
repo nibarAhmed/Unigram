@@ -17,6 +17,23 @@
                              Invoked="Reload_Invoked" />
     </local:HostedPage.KeyboardAccelerators>
 
+    <local:HostedPage.Resources>
+        <!-- The card of a TableListViewItem. -->
+        <Style x:Key="SkeletonRowStyle"
+               TargetType="Border">
+            <Setter Property="Background"
+                    Value="{ThemeResource SettingsItemBackground}" />
+            <Setter Property="BorderBrush"
+                    Value="{ThemeResource SettingsItemBorderBrush}" />
+            <Setter Property="BorderThickness"
+                    Value="1" />
+            <Setter Property="CornerRadius"
+                    Value="4" />
+            <Setter Property="Margin"
+                    Value="0,2" />
+        </Style>
+    </local:HostedPage.Resources>
+
     <Grid Background="{ThemeResource SettingsPageBackground}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -164,7 +181,16 @@
                 <Border x:Name="Ghost"
                         IsHitTestVisible="False" />
 
-                <Grid x:Name="ListContent">
+                <Grid x:Name="ListContent"
+                      SizeChanged="ListContent_SizeChanged">
+                    <!-- Below the list, whose first rows come in over it as it fades. -->
+                    <StackPanel x:Name="Skeleton"
+                                x:Load="False"
+                                IsHitTestVisible="False"
+                                VerticalAlignment="Top"
+                                MaxWidth="1000"
+                                Margin="24,0" />
+
                     <controls:TableListView x:Name="ScrollingHost"
                                             ItemsSource="{x:Bind ViewModel.Items, Mode=OneWay}"
                                             ContainerContentChanging="OnContainerContentChanging"
@@ -208,12 +234,6 @@
                             </StackPanel>
                         </ListView.Footer>
                     </controls:TableListView>
-
-                    <muxc:ProgressRing x:Name="LoadingRing"
-                                       IsActive="False"
-                                       Visibility="Collapsed"
-                                       Width="32"
-                                       Height="32" />
 
                     <StackPanel x:Name="EmptyState"
                                 Visibility="Collapsed"

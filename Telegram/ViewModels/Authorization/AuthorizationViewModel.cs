@@ -317,6 +317,8 @@ namespace Telegram.ViewModels.Authorization
             }
 
             var response = await request;
+            Logger.Info(response is Error failed ? failed.Message : "OK");
+
             if (response is Error error)
             {
                 IsLoading = false;

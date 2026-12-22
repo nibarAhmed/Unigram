@@ -3305,7 +3305,8 @@ namespace Telegram.Controls
 
                 ElementCompositionPreview.SetElementChildVisual(this, _skeleton);
 
-                //InvalidateSkeleton();
+                // Shaped in the arrange, which text already on screen has no other reason to repeat.
+                InvalidateArrange();
             }
             else
             {

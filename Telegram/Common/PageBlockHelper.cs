@@ -3316,6 +3316,11 @@ namespace Telegram.Common
                 return x == y;
             }
 
+            if (ReferenceEquals(x, y))
+            {
+                return true;
+            }
+
             return (x, y) switch
             {
                 // Text-only blocks
@@ -3415,6 +3420,7 @@ namespace Telegram.Common
                 case (RichTextBotCommand a, RichTextBotCommand b): return string.Equals(a.BotCommand, b.BotCommand) && Compare(a.Text, b.Text);
                 case (RichTextMentionName a, RichTextMentionName b): return a.UserId == b.UserId && Compare(a.Text, b.Text);
                 case (RichTextBankCardNumber a, RichTextBankCardNumber b): return string.Equals(a.BankCardNumber, b.BankCardNumber) && Compare(a.Text, b.Text);
+                case (RichTextTonAddress a, RichTextTonAddress b): return string.Equals(a.Address, b.Address) && Compare(a.Text, b.Text);
                 case (RichTextDateTime a, RichTextDateTime b): return a.UnixTime == b.UnixTime && SameType(a.FormattingType, b.FormattingType) && Compare(a.Text, b.Text);
                 case (RichTextReference a, RichTextReference b): return string.Equals(a.Name, b.Name) && Compare(a.Text, b.Text);
                 case (RichTextReferenceLink a, RichTextReferenceLink b): return string.Equals(a.ReferenceName, b.ReferenceName) && string.Equals(a.Url, b.Url) && Compare(a.Text, b.Text);

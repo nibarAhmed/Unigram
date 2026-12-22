@@ -37,6 +37,9 @@ namespace Telegram.Services
         void SetChatPinnedMessage(long chatId, long messageId);
         long GetChatPinnedMessage(long chatId);
 
+        bool IsWebAppTrusted(long botUserId);
+        void SetWebAppTrusted(long botUserId);
+
         void Clear();
     }
 
@@ -195,6 +198,28 @@ namespace Telegram.Services
             }
         }
 
+        private ISettingsStore _trustedWebApps;
+        private ISettingsStore TrustedWebApps => _trustedWebApps ??= _own.GetContainer("TrustedWebApps");
+
+        // Bots whose mini app launch confirmation the user accepted, so it is not shown for them again.
+        public bool IsWebAppTrusted(long botUserId)
+        {
+            try
+            {
+                return TrustedWebApps.ContainsKey($"{botUserId}");
+            }
+            catch (Exception ex)
+            {
+                Logger.Error(ex);
+                return false;
+            }
+        }
+
+        public void SetWebAppTrusted(long botUserId)
+        {
+            AddOrUpdateValue(TrustedWebApps, $"{botUserId}", true);
+        }
+
         public new void Clear()
         {
             var useTestDC = UseTestDC;
@@ -205,6 +230,7 @@ namespace Telegram.Services
             _own.DeleteContainer("Video");
             _own.DeleteContainer("Stories");
             _own.DeleteContainer("PinnedMessages");
+            _own.DeleteContainer("TrustedWebApps");
             _own.DeleteContainer("Emoji");
             _own.Clear();
 
@@ -229,6 +255,7 @@ namespace Telegram.Services
             // Both point at containers Clear has just deleted.
             _autoDownloadStore = null;
             _pinnedMessages = null;
+            _trustedWebApps = null;
 
             _useTestDC = null;
             _userId = null;

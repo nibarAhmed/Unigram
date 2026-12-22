@@ -35,13 +35,9 @@ namespace Telegram.Common
     /// </summary>
     public interface IPageBlockContext
     {
-        /// <summary>Where block styles are looked up (the control template's dictionary, or the page's).</summary>
-        ResourceDictionary Resources { get; }
+        IClientService ClientService { get; }
 
-        /// <summary>True once the host is loaded — text blocks only subscribe while it is.</summary>
-        bool IsConnected { get; }
-
-        /// <summary>Whether new text blocks start showing a loading skeleton (streaming).</summary>
+        /// <summary>Whether new text blocks start with a skeleton, while the host waits on a translation.</summary>
         bool IsSkeletonVisible { get; }
 
         /// <summary>
@@ -82,12 +78,13 @@ namespace Telegram.Common
         // Anchor blocks register here so in-page links can scroll to them.
         private readonly Dictionary<string, Border> _anchors = new();
 
-        private double _padding = 12;
-        public double HorizontalPadding
-        {
-            get => _padding;
-            set => _padding = value;
-        }
+        public double HorizontalPadding { get; set; } = 12;
+
+        /// <summary>
+        /// The gap between two paragraphs. None in a message, where each typed line is one; a web
+        /// page has nothing else to tell its own apart.
+        /// </summary>
+        public double ParagraphSpacing { get; set; }
 
         public PageBlockRenderer(IPageBlockContext context)
         {
@@ -103,98 +100,150 @@ namespace Telegram.Common
             return _anchors.TryGetValue(name, out anchor);
         }
 
-        /// <summary>Drops an anchor the host has removed from its tree.</summary>
-        public void RemoveAnchor(string name)
-        {
-            _anchors.Remove(name);
-        }
-
-        /// <summary>Forgets every anchor (the host is rebuilding from scratch).</summary>
-        public void ClearAnchors()
-        {
-            _anchors.Clear();
-        }
-
         /// <summary>
-        /// Releases the text blocks under an element the host is dropping. A DirectTextBlock owns a
-        /// native layout and the surface it drew into, and nothing else here gives them back: these
-        /// blocks belong to no pool and are never recycled, so without this they wait for the GC to
-        /// collect the wrapper.
+        /// Releases the text blocks and the anchors under an element the host is dropping. A
+        /// DirectTextBlock owns a native layout and the surface it drew into, and nothing else here
+        /// gives them back: these blocks belong to no pool and are never recycled, so without this
+        /// they wait for the GC to collect the wrapper.
         ///
         /// Per removed element rather than wholesale, because a host that diffs its tree keeps the
         /// blocks it did not remove, and clearing one still in use blanks it.
         /// </summary>
-        public void Release(DependencyObject root)
+        public void Release(UIElement root)
         {
-            if (root is DirectTextBlock block)
-            {
-                block.TextEntityClick -= Block_TextEntityClick;
-                block.Clear();
-                return;
-            }
+            Visit(root, VisitAction.Release);
+        }
 
-            var count = VisualTreeHelper.GetChildrenCount(root);
+        /// <summary>
+        /// Shows or hides the skeleton of the texts already built under an element. The ones built
+        /// later take <see cref="IPageBlockContext.IsSkeletonVisible"/>.
+        /// </summary>
+        public void ShowHideSkeleton(UIElement root, bool show)
+        {
+            Visit(root, show ? VisitAction.ShowSkeleton : VisitAction.HideSkeleton);
+        }
 
-            for (int i = 0; i < count; i++)
+        private enum VisitAction
+        {
+            Release,
+            ShowSkeleton,
+            HideSkeleton
+        }
+
+        // Down the content rather than the visual tree: a quote whose template is not applied yet,
+        // a closed details and a slide not shown yet have their texts in the first alone.
+        private void Visit(object element, VisitAction action)
+        {
+            switch (element)
             {
-                Release(VisualTreeHelper.GetChild(root, i));
+                case DirectTextBlock direct:
+                    if (action == VisitAction.Release)
+                    {
+                        direct.TextEntityClick -= Block_TextEntityClick;
+                        direct.Clear();
+                    }
+                    else
+                    {
+                        direct.ShowHideSkeleton(action == VisitAction.ShowSkeleton);
+                    }
+                    break;
+                case FormattedTextBlock block:
+                    if (action == VisitAction.Release)
+                    {
+                        block.TextEntityClick -= Block_TextEntityClick;
+                    }
+
+                    block.ShowHideSkeleton(action == VisitAction.ShowSkeleton);
+                    break;
+                case ReplyMarkupInlineButton button:
+                    // A label is built without a skeleton, so it never gets one later either.
+                    if (action == VisitAction.Release)
+                    {
+                        Visit(button.Content, action);
+                    }
+                    break;
+                case DetailsBlock details:
+                    Visit(details.Header, action);
+                    Visit(details.Content, action);
+                    break;
+                case FlipView flip:
+                    foreach (var item in flip.Items)
+                    {
+                        Visit(item, action);
+                    }
+                    break;
+                case Panel panel:
+                    foreach (var child in panel.Children)
+                    {
+                        Visit(child, action);
+                    }
+                    break;
+                case Border border:
+                    if (action == VisitAction.Release && border.Tag is PageBlockAnchor anchor && _anchors.TryGetValue(anchor.Name, out var current) && current == border)
+                    {
+                        _anchors.Remove(anchor.Name);
+                    }
+
+                    Visit(border.Child, action);
+                    break;
+                case ContentControl control:
+                    Visit(control.Content, action);
+                    break;
             }
         }
 
-        public FrameworkElement ProcessBlock(IClientService clientService, PageBlock block, PageBlock parent)
+        public FrameworkElement ProcessBlock(PageBlock block, PageBlock parent = null)
         {
             return block switch
             {
                 // IV only
-                PageBlockCover cover => ProcessCover(clientService, cover),
-                PageBlockAuthorDate authorDate => ProcessAuthorDate(clientService, authorDate),
-                PageBlockEmbeddedPost embedPost => ProcessEmbedPost(clientService, embedPost),
-                PageBlockEmbedded embed => ProcessEmbed(clientService, embed),
-                PageBlockRelatedArticles relatedArticles => ProcessRelatedArticles(clientService, relatedArticles),
-                PageBlockHeader or PageBlockSubheader or PageBlockTitle or PageBlockSubtitle or PageBlockKicker => ProcessText(clientService, block, false, true),
+                PageBlockCover cover => ProcessCover(cover),
+                PageBlockAuthorDate authorDate => ProcessAuthorDate(authorDate),
+                PageBlockEmbeddedPost embedPost => ProcessEmbedPost(embedPost),
+                PageBlockEmbedded embed => ProcessEmbed(embed),
+                PageBlockRelatedArticles relatedArticles => ProcessRelatedArticles(relatedArticles),
+                PageBlockHeader or PageBlockSubheader or PageBlockTitle or PageBlockSubtitle or PageBlockKicker => ProcessText(block, false, true),
                 // Rich messages only
-                PageBlockThinking thinking => ProcessThinking(clientService, thinking),
+                PageBlockThinking thinking => ProcessThinking(thinking),
                 // All
-                PageBlockFooter or PageBlockParagraph or PageBlockSectionHeading => ProcessText(clientService, block, false, true),
-                PageBlockBlockQuote blockquote => ProcessBlockquote(clientService, blockquote, blockquote.Blocks),
-                PageBlockDivider divider => ProcessDivider(clientService, divider),
-                PageBlockPhoto photo => ProcessPhoto(clientService, photo, parent),
-                PageBlockList list => ProcessList(clientService, list),
-                PageBlockVideo video => ProcessVideo(clientService, video, parent),
-                PageBlockAnimation animation => ProcessAnimation(clientService, animation),
-                PageBlockSlideshow slideshow => ProcessSlideshow(clientService, slideshow),
-                PageBlockCollage collage => ProcessCollage(clientService, collage),
-                PageBlockPullQuote pullquote => ProcessPullquote(clientService, pullquote),
-                PageBlockExpandableBlockQuote expandable => ProcessBlockquote(clientService, expandable, expandable.Blocks, true),
-                PageBlockDocument document => ProcessDocument(clientService, document),
-                PageBlockButtonRow buttonRow => ProcessButtonRow(clientService, buttonRow),
-                PageBlockAnchor anchor => ProcessAnchor(clientService, anchor),
-                PageBlockPreformatted preformatted => ProcessPreformatted(clientService, preformatted),
-                PageBlockChatLink channel => ProcessChannel(clientService, channel),
-                PageBlockDetails details => ProcessDetails(clientService, details),
-                PageBlockTable table => ProcessTable(clientService, table),
-                PageBlockMap map => ProcessMap(clientService, map),
-                PageBlockAudio audio => ProcessAudio(clientService, audio),
-                PageBlockVoiceNote voiceNote => ProcessVoiceNote(clientService, voiceNote),
-                PageBlockMathematicalExpression math => ProcessMath(clientService, math),
+                PageBlockFooter or PageBlockParagraph or PageBlockSectionHeading => ProcessText(block, false, true),
+                PageBlockBlockQuote blockquote => ProcessBlockquote(blockquote, blockquote.Blocks),
+                PageBlockDivider divider => ProcessDivider(divider),
+                PageBlockPhoto photo => ProcessPhoto(photo, parent),
+                PageBlockList list => ProcessList(list),
+                PageBlockVideo video => ProcessVideo(video, parent),
+                PageBlockAnimation animation => ProcessAnimation(animation),
+                PageBlockSlideshow slideshow => ProcessSlideshow(slideshow),
+                PageBlockCollage collage => ProcessCollage(collage),
+                PageBlockPullQuote pullquote => ProcessPullquote(pullquote),
+                PageBlockExpandableBlockQuote expandable => ProcessBlockquote(expandable, expandable.Blocks, true),
+                PageBlockDocument document => ProcessDocument(document),
+                PageBlockButtonRow buttonRow => ProcessButtonRow(buttonRow),
+                PageBlockAnchor anchor => ProcessAnchor(anchor),
+                PageBlockPreformatted preformatted => ProcessPreformatted(preformatted),
+                // TODO: not drawn yet, so it takes no room rather than claiming the build is too old.
+                PageBlockChatLink => new Border(),
+                PageBlockDetails details => ProcessDetails(details),
+                PageBlockTable table => ProcessTable(table),
+                PageBlockMap map => ProcessMap(map),
+                PageBlockAudio audio => ProcessAudio(audio),
+                PageBlockVoiceNote voiceNote => ProcessVoiceNote(voiceNote),
+                PageBlockMathematicalExpression math => ProcessMath(math),
                 // pageBlockUnsupported, or a block this renderer doesn't handle: either way
                 // the build is too old to show it.
-                _ => ProcessUnsupported(clientService),
+                _ => ProcessUnsupported(),
             };
         }
 
         #region 3.0
 
-        private FrameworkElement ProcessThinking(IClientService clientService, PageBlockThinking thinking)
+        private FrameworkElement ProcessThinking(PageBlockThinking thinking)
         {
-            var text = ProcessText(clientService, thinking, false, true);
-
             // TODO: animation
-
-            return text;
+            return ProcessText(thinking, false, true);
         }
 
-        private FrameworkElement ProcessMath(IClientService clientService, PageBlockMathematicalExpression math)
+        private FrameworkElement ProcessMath(PageBlockMathematicalExpression math)
         {
             var tex = new RichMathImage
             {
@@ -220,7 +269,7 @@ namespace Telegram.Common
                 return tex;
             }
 
-            var text = ProcessText(clientService, new PageBlockParagraph(new RichTextPlain(math.Expression)), false, true);
+            var text = ProcessText(new PageBlockParagraph(new RichTextPlain(math.Expression)), false, true);
             SetQuoteSource(text, math);
 
             return text;
@@ -230,43 +279,24 @@ namespace Telegram.Common
 
         #region 2.0
 
-        private FrameworkElement ProcessMap(IClientService clientService, PageBlockMap map)
+        private FrameworkElement ProcessMap(PageBlockMap map)
         {
-            var message = CreateMessage(clientService, new MessageLocation(map.Location));
+            var message = _context.CreateMessage(0, new MessageLocation(map.Location));
 
             var content = new LocationContent(message);
-            content.HorizontalAlignment = HorizontalAlignment.Center;
-            content.ClearValue(FrameworkElement.MaxWidthProperty);
-            content.ClearValue(FrameworkElement.MaxHeightProperty);
+            SetMediaLayout(content, HorizontalAlignment.Center);
 
-            //var image = new ImageView();
-            //image.Constraint = map;
-            //image.XamlRoot = XamlRoot;
-            //image.SetSource(clientService, map.Location, map.Width, map.Height, 0);
-
-            var caption = ProcessCaption(clientService, map.Caption);
-            if (caption != null)
-            {
-                caption.Margin = new Thickness(0, 8, 0, 0);
-
-                var panel = new StackPanel { HorizontalAlignment = HorizontalAlignment.Stretch };
-                panel.Children.Add(content);
-                panel.Children.Add(caption);
-
-                return panel;
-            }
-
-            return content;
+            return WithCaption(content, map.Caption, 12);
         }
 
-        private FrameworkElement ProcessRelatedArticles(IClientService clientService, PageBlockRelatedArticles relatedArticles)
+        private FrameworkElement ProcessRelatedArticles(PageBlockRelatedArticles relatedArticles)
         {
             var panel = new StackPanel();
 
-            var header = ProcessText(clientService, relatedArticles, false, false);
+            var header = ProcessText(relatedArticles, false, false);
             if (header != null)
             {
-                var border = new Border { Style = _context.Resources["BlockRelatedArticlesHeaderPanelStyle"] as Style };
+                var border = new Border { Style = GetStyle("BlockRelatedArticlesHeaderPanelStyle") };
                 border.Child = header;
 
                 panel.Children.Add(border);
@@ -281,7 +311,7 @@ namespace Telegram.Common
                 grid.RowDefinitions.Add(1, GridUnitType.Auto);
 
                 var title = new TextBlock { Text = article.Title };
-                var description = new TextBlock { TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 2, Style = _context.Resources["BlockAuthorDateTextBlockStyle"] as Style };
+                var description = new TextBlock { TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 2, Style = GetStyle("BlockAuthorDateTextBlockStyle") };
 
                 if (string.IsNullOrEmpty(article.Author))
                 {
@@ -310,7 +340,7 @@ namespace Telegram.Common
                     var file = article.Photo.GetSmall()?.Photo;
                     if (file != null)
                     {
-                        photo.SetSource(clientService, file, 36, 36);
+                        photo.SetSource(_context.ClientService, file, 36, 36);
                     }
 
                     Grid.SetColumn(photo, 1);
@@ -350,19 +380,19 @@ namespace Telegram.Common
         // occupancy array, so it is capped where HTML caps it.
         private static int ClampColspan(int colspan) => Math.Clamp(colspan, 1, 1000);
 
-        private FrameworkElement ProcessTable(IClientService clientService, PageBlockTable table, bool test = false)
+        private FrameworkElement ProcessTable(PageBlockTable table)
         {
             // A table can arrive with no rows at all, and Max has nothing to reduce over. There is
             // no grid to build either, so render just the caption.
             if (table.Cells.Count == 0)
             {
-                return ProcessText(clientService, table, true, false);
+                return ProcessText(table, true, false);
             }
 
             var grid = new Grid
             {
                 HorizontalAlignment = HorizontalAlignment.Stretch,
-                Margin = new Thickness(_padding, 0, _padding, 0)
+                Margin = new Thickness(HorizontalPadding, 0, HorizontalPadding, 0)
             };
 
             var thickness = table.IsBordered ? 1 : 0;
@@ -400,6 +430,9 @@ namespace Telegram.Common
             // Tracks slots already covered by a colspan/rowspan from a previously placed cell,
             // so later cells (including ones receiving a rowspan from a row above) flow around them.
             var occupied = new bool[rows, columns];
+
+            var headerStyle = GetStyle("BlockTableHeaderStyle");
+            var cellStyle = GetStyle("BlockTableCellStyle");
 
             // Where each cell ended up, for TableRoot to measure the columns from. Collected
             // here rather than walked again, as the placement below is the answer.
@@ -452,13 +485,13 @@ namespace Telegram.Common
 
                     if (cell.Text != null)
                     {
-                        textBlock.SetText(clientService, cell.Text);
+                        textBlock.SetText(_context.ClientService, cell.Text);
                         SetQuoteSource(textBlock, cell.Text);
                     }
 
                     var border = new Border
                     {
-                        Style = ResolveCellStyle(cell, row),
+                        Style = cell.IsHeader || (table.IsStriped && row % 2 == 0) ? headerStyle : cellStyle,
                         // Collapsed borders: left only on the first column, top only on the first
                         // row; right/bottom always drawn so adjacent edges don't double up.
                         BorderThickness = new Thickness(
@@ -511,23 +544,7 @@ namespace Telegram.Common
 
             var root = new TableRoot(scroll, grid, placed, columns, padding, thickness);
 
-            if (test && Constants.DEBUG)
-            {
-                var panel = new StackPanel();
-                panel.Children.Add(root);
-
-                var button = new Button { Content = "Rebuild" };
-                button.Click += (s, args) =>
-                {
-                    panel.Children.RemoveAt(0);
-                    panel.Children.Insert(0, ProcessTable(clientService, table, false));
-                };
-
-                panel.Children.Add(button);
-                return panel;
-            }
-
-            var caption = ProcessText(clientService, table, true, false);
+            var caption = ProcessText(table, true, false);
             if (caption != null)
             {
                 var panel = new StackPanel();
@@ -537,26 +554,6 @@ namespace Telegram.Common
             }
 
             return root;
-
-            // Prefer a dedicated stripe style if defined, otherwise fall back to the header
-            // style (the previous behaviour) so this stays non-breaking until you add one.
-            Style ResolveCellStyle(PageBlockTableCell cell, int rowIndex)
-            {
-                if (cell.IsHeader)
-                {
-                    return TableStyle("BlockTableHeaderStyle");
-                }
-
-                if (table.IsStriped && rowIndex % 2 == 0)
-                {
-                    return TableStyle("BlockTableStripeStyle") ?? TableStyle("BlockTableHeaderStyle");
-                }
-
-                return TableStyle("BlockTableCellStyle");
-            }
-
-            Style TableStyle(string key)
-                => _context.Resources.TryGetValue(key, out var value) ? value as Style : null;
         }
 
         // A table takes the width its content needs: the columns get their natural widths when
@@ -701,24 +698,14 @@ namespace Telegram.Common
             }
         }
 
-        private FrameworkElement ProcessDetails(IClientService clientService, PageBlockDetails details)
+        private FrameworkElement ProcessDetails(PageBlockDetails details)
         {
             var inner = new StackPanel();
-
-            foreach (var block in details.Blocks)
-            {
-                var child = ProcessBlock(clientService, block, details);
-                if (child != null)
-                {
-                    inner.Children.Add(child);
-                }
-            }
-
-            UpdateSpacing(inner, details.Blocks, false);
+            AppendBlocks(inner, details.Blocks, details);
 
             return new DetailsBlock
             {
-                Header = ProcessText(clientService, details, false, false),
+                Header = ProcessText(details, false, false),
                 HeaderText = details.Header,
                 IsOpen = details.IsOpen,
                 Content = inner
@@ -727,40 +714,12 @@ namespace Telegram.Common
 
         #endregion
 
-        private FrameworkElement ProcessCover(IClientService clientService, PageBlockCover block)
+        private FrameworkElement ProcessCover(PageBlockCover block)
         {
-            return ProcessBlock(clientService, block.Cover, block);
+            return ProcessBlock(block.Cover, block);
         }
 
-        private FrameworkElement ProcessChannel(IClientService clientService, PageBlockChatLink channel)
-        {
-            //var chat = channel.Channel as TLChannel;
-            //if (chat.IsMin)
-            //{
-            //    chat = InMemoryCacheService.Current.GetChat(chat.Id) as TLChannel ?? channel.Channel as TLChannel;
-            //}
-
-            //var button = new Button
-            //{
-            //    Style = _context.Resources["ChannelBlockStyle"] as Style,
-            //    Content = chat
-            //};
-
-            //if (chat.IsMin && chat.HasUsername)
-            //{
-            //    MTProtoService.Current.ResolveUsernameAsync(chat.Username,
-            //        result =>
-            //        {
-            //            this.BeginOnUIThread(() => button.Content = result.Chats.FirstOrDefault());
-            //        });
-            //}
-
-            //return button;
-
-            return new Border();
-        }
-
-        private FrameworkElement ProcessAuthorDate(IClientService clientService, PageBlockAuthorDate block)
+        private FrameworkElement ProcessAuthorDate(PageBlockAuthorDate block)
         {
             var parts = new MutableVector<RichText>();
 
@@ -815,12 +774,12 @@ namespace Telegram.Common
             SetAutoFontSize(textBlock, false);
             ApplyStyle(element, InfoCaptionStyle, InfoCaptionDirectStyle);
 
-            textBlock.SetText(clientService, new RichTexts(parts));
+            textBlock.SetText(_context.ClientService, new RichTexts(parts));
 
             return element;
         }
 
-        private FrameworkElement ProcessText(IClientService clientService, PageBlock block, bool caption, bool adjustLineEnding)
+        private FrameworkElement ProcessText(PageBlock block, bool caption, bool adjustLineEnding)
         {
             var text = GetText(block, caption);
             if (PageBlockHelper.IsEmpty(text))
@@ -834,7 +793,7 @@ namespace Telegram.Common
             ApplyTextStyle(textBlock, block, caption);
 
             // After the style: the paragraphs take the alignment there is when the text arrives.
-            textBlock.SetText(clientService, text);
+            textBlock.SetText(_context.ClientService, text);
             SetQuoteSource(textBlock, text);
 
             return textBlock as FrameworkElement;
@@ -883,30 +842,20 @@ namespace Telegram.Common
             {
                 case PageBlockTitle:
                     textBlock.FontSize = 28;
-                    textBlock.FontFamily = new FontFamily("Times New Roman, " + Theme.XamlAutoFontFamily);
+                    textBlock.FontFamily = Theme.SerifFontFamily;
                     break;
                 case PageBlockSubtitle:
                     textBlock.FontSize = 17;
                     break;
                 case PageBlockHeader:
                     textBlock.FontSize = 24;
-                    textBlock.FontFamily = new FontFamily("Times New Roman, " + Theme.XamlAutoFontFamily);
+                    textBlock.FontFamily = Theme.SerifFontFamily;
                     break;
                 case PageBlockSubheader:
                     textBlock.FontSize = 20;
-                    textBlock.FontFamily = new FontFamily("Times New Roman, " + Theme.XamlAutoFontFamily);
+                    textBlock.FontFamily = Theme.SerifFontFamily;
                     break;
                 case PageBlockFooter:
-                    ApplyStyle(element, InfoCaptionStyle, InfoCaptionDirectStyle);
-                    break;
-                case PageBlockPhoto:
-                case PageBlockVideo:
-                    ApplyStyle(element, InfoCaptionStyle, InfoCaptionDirectStyle);
-                    textBlock.TextAlignment = TextAlignment.Center;
-                    break;
-                case PageBlockSlideshow:
-                case PageBlockEmbedded:
-                case PageBlockEmbeddedPost:
                     ApplyStyle(element, InfoCaptionStyle, InfoCaptionDirectStyle);
                     break;
                 case PageBlockBlockQuote:
@@ -935,7 +884,7 @@ namespace Telegram.Common
                     break;
                 case PageBlockSectionHeading heading:
                     textBlock.FontSize = 24 - ((heading.Size - 1) * 2);
-                    textBlock.FontFamily = new FontFamily("Times New Roman, " + Theme.XamlAutoFontFamily);
+                    textBlock.FontFamily = Theme.SerifFontFamily;
                     textBlock.FontWeight = FontWeights.SemiBold;
                     break;
                 case PageBlockPreformatted:
@@ -986,10 +935,7 @@ namespace Telegram.Common
 
             block.ShowHideSkeleton(_context.IsSkeletonVisible);
 
-            //if (_context.IsConnected)
-            {
-                block.TextEntityClick += Block_TextEntityClick;
-            }
+            block.TextEntityClick += Block_TextEntityClick;
 
             // Extended: native selection off (so the inner RichTextBlock doesn't capture
             // the pointer and fight the manager), driven by _selectionManager, with the
@@ -1000,20 +946,19 @@ namespace Telegram.Common
         }
 
         // The same style in the flavour of the engine that wears it: one Style targets one
-        // type, so however alike the setters are, the two cannot share a resource. The inline
-        // ones live with the page and the direct ones with the app, so both are asked.
+        // type, so however alike the setters are, the two cannot share a resource.
         private void ApplyStyle(FrameworkElement text, string inline, string direct)
         {
-            var name = text is DirectTextBlock ? direct : inline;
-
-            if (_context.Resources.TryGetValue(name, out var local) && local is Style resource)
-            {
-                text.Style = resource;
-            }
-            else if (BootStrapper.Current.Resources.TryGetValue(name, out var global) && global is Style style)
+            var style = GetStyle(text is DirectTextBlock ? direct : inline);
+            if (style != null)
             {
                 text.Style = style;
             }
+        }
+
+        private static Style GetStyle(string key)
+        {
+            return BootStrapper.Current.Resources.TryGetValue(key, out var value) ? value as Style : null;
         }
 
         private const string InfoCaptionStyle = "InfoCaptionFormattedTextBlockStyle";
@@ -1035,15 +980,15 @@ namespace Telegram.Common
 
         // A FormattedText rather than a RichText: the one text in a page not written as rich
         // text is a preformatted block, which is one code entity over the whole of it.
-        private static void SetText(ITextPresenter text, IClientService clientService, FormattedText formatted)
+        private void SetText(ITextPresenter text, FormattedText formatted)
         {
             if (text is DirectTextBlock direct)
             {
-                direct.SetText(clientService, TextStyleRun.GetText(formatted));
+                direct.SetText(_context.ClientService, TextStyleRun.GetText(formatted));
             }
             else if (text is FormattedTextBlock block)
             {
-                block.SetText(clientService, formatted);
+                block.SetText(_context.ClientService, formatted);
             }
         }
 
@@ -1064,17 +1009,7 @@ namespace Telegram.Common
             }
         }
 
-        private void Text_ContextRequested(UIElement sender, ContextRequestedEventArgs args)
-        {
-            //MessageHelper.Hyperlink_ContextRequested(ViewModel.TranslateService, sender, args, null);
-        }
-
-        private void Text_ContextMenuOpening(object sender, ContextMenuEventArgs e)
-        {
-            e.Handled = true;
-        }
-
-        private FrameworkElement ProcessCaption(IClientService clientService, PageBlockCaption caption)
+        private FrameworkElement ProcessCaption(PageBlockCaption caption)
         {
             var textEmpty = PageBlockHelper.IsEmpty(caption?.Text);
             var citeEmpty = PageBlockHelper.IsEmpty(caption?.Credit);
@@ -1084,22 +1019,12 @@ namespace Telegram.Common
                 return null;
             }
 
-            ITextPresenter textBlock = null;
-            if (!textEmpty && !citeEmpty)
-            {
-                textBlock = CreateTextBlock(true);
-                textBlock.SetText(clientService, new RichTexts([caption.Text, new RichTextPlain("\n"), caption.Credit]));
-            }
-            else if (!textEmpty)
-            {
-                textBlock = CreateTextBlock(true);
-                textBlock.SetText(clientService, caption.Text);
-            }
-            else if (!citeEmpty)
-            {
-                textBlock = CreateTextBlock(true);
-                textBlock.SetText(clientService, caption.Credit);
-            }
+            var textBlock = CreateTextBlock(true);
+            textBlock.SetText(_context.ClientService, textEmpty
+                ? caption.Credit
+                : citeEmpty
+                ? caption.Text
+                : new RichTexts([caption.Text, new RichTextPlain("\n"), caption.Credit]));
 
             // The caption rather than either text: one block shows both, and which of them a
             // selection is in is decided where the quote is made.
@@ -1108,71 +1033,96 @@ namespace Telegram.Common
             return textBlock as FrameworkElement;
         }
 
-        private FrameworkElement ProcessUnsupported(IClientService clientService)
+        private FrameworkElement WithCaption(FrameworkElement content, PageBlockCaption caption, double inset, HorizontalAlignment alignment = HorizontalAlignment.Stretch)
+        {
+            var text = ProcessCaption(caption);
+            if (text == null)
+            {
+                return content;
+            }
+
+            text.Margin = new Thickness(inset, 8, 0, 0);
+
+            var panel = new StackPanel
+            {
+                HorizontalAlignment = alignment
+            };
+
+            panel.Children.Add(content);
+            panel.Children.Add(text);
+
+            return panel;
+        }
+
+        // The message content controls limit their own size for a bubble, which a page does not.
+        private static void SetMediaLayout(FrameworkElement content, HorizontalAlignment alignment)
+        {
+            content.HorizontalAlignment = alignment;
+            content.ClearValue(FrameworkElement.MaxWidthProperty);
+            content.ClearValue(FrameworkElement.MaxHeightProperty);
+        }
+
+        private FrameworkElement ProcessUnsupported()
         {
             // The prompt needs a message only to reach the client service: without one it
             // can't tell a sideloaded build (cloud update) from a Store one.
             var content = new MessageUnsupportedContent(true);
-            content.UpdateMessage(CreateMessage(clientService, new MessageUnsupported()));
+            content.UpdateMessage(_context.CreateMessage(0, new MessageUnsupported()));
 
             return content;
         }
 
-        private FrameworkElement ProcessPreformatted(IClientService clientService, PageBlockPreformatted block)
+        private FrameworkElement ProcessPreformatted(PageBlockPreformatted block)
         {
-            if (block.Text is not RichTextPlain plain || string.IsNullOrEmpty(block.Language))
+            object content;
+            string language = null;
+
+            if (block.Text is RichTextPlain plain && !string.IsNullOrEmpty(block.Language))
             {
-                var text = ProcessText(clientService, block, false, false);
-                if (text != null)
-                {
-                    return new BlockQuote
-                    {
-                        Glyph = Icons.CodeFilled16,
-                        Content = text,
-                        Padding = new Thickness(8, 4, 24, 6)
-                    };
-                }
+                language = block.Language;
+
+                var textBlock = CreateTextBlock(false);
+                SetText(textBlock, new FormattedText(plain.Text, new[] { new TextEntity(0, plain.Text.Length, new TextEntityTypePreCode(language)) }));
+                SetQuoteSource(textBlock, plain);
+
+                content = textBlock;
             }
             else
             {
-                var formatted = new FormattedText(plain.Text, new[] { new TextEntity(0, plain.Text.Length, new TextEntityTypePreCode(block.Language)) });
-                var textBlock = CreateTextBlock(false);
-
-                SetText(textBlock, clientService, formatted);
-                SetQuoteSource(textBlock, plain);
-
-                return new BlockQuote
-                {
-                    Glyph = Icons.CodeFilled16,
-                    LanguageName = block.Language,
-                    Content = textBlock,
-                    Padding = new Thickness(8, 4, 24, 6)
-                };
+                content = ProcessText(block, false, false);
             }
 
-            return null;
-        }
-
-        private FrameworkElement ProcessDivider(IClientService clientService, PageBlockDivider block)
-        {
-            var element = new Rectangle
+            if (content == null)
             {
-                Style = _context.Resources["BlockDividerStyle"] as Style
-            };
+                return null;
+            }
 
-            return element;
+            return new BlockQuote
+            {
+                Glyph = Icons.CodeFilled16,
+                LanguageName = language,
+                Content = content,
+                Padding = new Thickness(8, 4, 24, 6)
+            };
         }
 
-        private FrameworkElement ProcessList(IClientService clientService, PageBlockList block)
+        private FrameworkElement ProcessDivider(PageBlockDivider block)
+        {
+            return new Rectangle
+            {
+                Style = GetStyle("BlockDividerStyle")
+            };
+        }
+
+        private FrameworkElement ProcessList(PageBlockList block)
         {
             var panel = new Grid();
             panel.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Auto), MinWidth = 24 });
             panel.ColumnDefinitions.Add(new ColumnDefinition());
 
-            var row = 0;
-
-            // TODO: spacing between rows?
             panel.RowSpacing = 4;
+
+            var row = 0;
 
             foreach (var item in block.Items)
             {
@@ -1203,17 +1153,7 @@ namespace Telegram.Common
                 }
 
                 var stack = new StackPanel();
-
-                foreach (var inner in item.Blocks)
-                {
-                    var child = ProcessBlock(clientService, inner, block);
-                    if (child != null)
-                    {
-                        stack.Children.Add(child);
-                    }
-                }
-
-                UpdateSpacing(stack, item.Blocks, false);
+                AppendBlocks(stack, item.Blocks, block);
 
                 Grid.SetRow(label, row);
                 Grid.SetRow(stack, row);
@@ -1229,27 +1169,17 @@ namespace Telegram.Common
             return panel;
         }
 
-        private FrameworkElement ProcessBlockquote(IClientService clientService, PageBlock block, Vector<PageBlock> blocks, bool expandable = false)
+        private FrameworkElement ProcessBlockquote(PageBlock block, Vector<PageBlock> blocks, bool expandable = false)
         {
             Panel content = expandable
                 ? new TrimmableBlockPanel { MaxLines = 3 }
                 : new StackPanel();
 
-            foreach (var item in blocks)
-            {
-                var child = ProcessBlock(clientService, item, block);
-                if (child != null)
-                {
-                    content.Children.Add(child);
-                }
-            }
+            AppendBlocks(content, blocks, block);
 
-            UpdateSpacing(content, blocks, false);
-
-            var caption = ProcessText(clientService, block, true, false);
+            var caption = ProcessText(block, true, false);
             if (caption != null)
             {
-                ApplyStyle(caption, PullquoteCreditStyle, PullquoteCreditDirectStyle);
                 content.Children.Add(caption);
             }
 
@@ -1262,32 +1192,17 @@ namespace Telegram.Common
             };
         }
 
-        private FrameworkElement ProcessDocument(IClientService clientService, PageBlockDocument block)
+        private FrameworkElement ProcessDocument(PageBlockDocument block)
         {
-            var message = CreateMessage(clientService, block.Document.DocumentValue.Id, new MessageDocument(block.Document, string.Empty.AsFormattedText()));
+            var message = _context.CreateMessage(block.Document.DocumentValue.Id, new MessageDocument(block.Document, string.Empty.AsFormattedText()));
             var content = new DocumentContent(message);
-            content.HorizontalAlignment = HorizontalAlignment.Left;
             content.Padding = new Thickness();
-            content.ClearValue(FrameworkElement.MaxWidthProperty);
-            content.ClearValue(FrameworkElement.MaxHeightProperty);
+            SetMediaLayout(content, HorizontalAlignment.Left);
 
-            var caption = ProcessCaption(clientService, block.Caption);
-            if (caption != null)
-            {
-                caption.Margin = new Thickness(0, 8, 0, 0);
-
-                var element = new StackPanel();
-
-                element.Children.Add(content);
-                element.Children.Add(caption);
-
-                return element;
-            }
-
-            return content;
+            return WithCaption(content, block.Caption, 0);
         }
 
-        private FrameworkElement ProcessButtonRow(IClientService clientService, PageBlockButtonRow block)
+        private FrameworkElement ProcessButtonRow(PageBlockButtonRow block)
         {
             var element = new Grid
             {
@@ -1305,7 +1220,7 @@ namespace Telegram.Common
 
             foreach (var button in block.Buttons)
             {
-                var content = CreateInlineButton(clientService, button);
+                var content = CreateInlineButton(button);
                 element.Children.Add(content);
                 element.ColumnDefinitions.Add(new ColumnDefinition());
 
@@ -1315,7 +1230,7 @@ namespace Telegram.Common
             return element;
         }
 
-        private ReplyMarkupInlineButton CreateInlineButton(IClientService clientService, InlineButton button)
+        private ReplyMarkupInlineButton CreateInlineButton(InlineButton button)
         {
             var element = new ReplyMarkupInlineButton
             {
@@ -1331,7 +1246,7 @@ namespace Telegram.Common
             // its RichText formatting. Everything else — the type glyph, the emoji icon,
             // the ButtonStyle colour — comes from the same place an inline keyboard gets
             // it, so the two can't drift apart.
-            element.SetButton(clientService, null, 0, button.Style, button.Type);
+            element.SetButton(_context.ClientService, null, 0, button.Style, button.Type);
             element.Click += InlineButton_Click;
 
             if (button.Text is RichTextPlain plain)
@@ -1348,7 +1263,7 @@ namespace Telegram.Common
                     IconForeground = element.Foreground
                 };
 
-                block.SetText(clientService, button.Text);
+                block.SetText(_context.ClientService, button.Text);
                 element.Content = block;
             }
             else
@@ -1362,7 +1277,7 @@ namespace Telegram.Common
                 };
 
                 block.IconForeground = element.Foreground;
-                block.SetText(clientService, button.Text);
+                block.SetText(_context.ClientService, button.Text);
 
                 element.Content = block;
             }
@@ -1380,7 +1295,7 @@ namespace Telegram.Common
             _context.OpenInlineButton(button);
         }
 
-        private FrameworkElement ProcessPullquote(IClientService clientService, PageBlockPullQuote block)
+        private FrameworkElement ProcessPullquote(PageBlockPullQuote block)
         {
             var content = new Grid
             {
@@ -1389,7 +1304,7 @@ namespace Telegram.Common
 
             var background = new Grid
             {
-                Style = _context.Resources["BlockPullquoteStyle"] as Style,
+                Style = GetStyle("BlockPullquoteStyle"),
                 Opacity = 0.1,
                 CornerRadius = new CornerRadius(8)
             };
@@ -1408,7 +1323,7 @@ namespace Telegram.Common
             var quoteTop = new TextBlock
             {
                 Text = Icons.QuoteBlockOpenFilled16,
-                Style = _context.Resources["AccentTextBlockStyle"] as Style,
+                Style = GetStyle("BlockPullquoteIconStyle"),
                 FontFamily = BootStrapper.Current.Resources["SymbolThemeFontFamily"] as FontFamily,
                 FontSize = 16,
                 HorizontalAlignment = HorizontalAlignment.Left,
@@ -1419,7 +1334,7 @@ namespace Telegram.Common
             var quoteBottom = new TextBlock
             {
                 Text = Icons.QuoteBlockFilled16,
-                Style = _context.Resources["AccentTextBlockStyle"] as Style,
+                Style = GetStyle("BlockPullquoteIconStyle"),
                 FontFamily = BootStrapper.Current.Resources["SymbolThemeFontFamily"] as FontFamily,
                 FontSize = 16,
                 HorizontalAlignment = HorizontalAlignment.Right,
@@ -1432,7 +1347,7 @@ namespace Telegram.Common
             content.Children.Add(quoteTop);
             content.Children.Add(quoteBottom);
 
-            var text = ProcessText(clientService, block, false, false);
+            var text = ProcessText(block, false, false);
             if (text != null)
             {
                 Grid.SetColumn(text, 1);
@@ -1441,7 +1356,7 @@ namespace Telegram.Common
                 content.Children.Add(text);
             }
 
-            var caption = ProcessText(clientService, block, true, false);
+            var caption = ProcessText(block, true, false);
             if (caption != null)
             {
                 Grid.SetColumnSpan(caption, 3);
@@ -1455,7 +1370,7 @@ namespace Telegram.Common
             return content;
         }
 
-        private FrameworkElement ProcessPhoto(IClientService clientService, PageBlockPhoto block, PageBlock parent)
+        private FrameworkElement ProcessPhoto(PageBlockPhoto block, PageBlock parent)
         {
             if (block.Photo == null)
             {
@@ -1465,32 +1380,14 @@ namespace Telegram.Common
             // No gallery item is built here: the gallery is assembled from the blocks when
             // one is tapped (MessageDelegate.OpenPageBlockMedia), so there is no parallel
             // list to keep in sync with what's on screen.
-            var message = CreateMessage(clientService, new MessagePhoto(block.Photo, null, null, false, block.HasSpoiler, false));
+            var message = _context.CreateMessage(0, new MessagePhoto(block.Photo, null, null, false, block.HasSpoiler, false));
             var content = new PhotoContent(message, album: parent is PageBlockCollage);
-            content.HorizontalAlignment = parent is PageBlockCollage or PageBlockSlideshow ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
-            content.ClearValue(FrameworkElement.MaxWidthProperty);
-            content.ClearValue(FrameworkElement.MaxHeightProperty);
+            SetMediaLayout(content, parent is PageBlockCollage or PageBlockSlideshow ? HorizontalAlignment.Stretch : HorizontalAlignment.Center);
 
-            var caption = ProcessCaption(clientService, block.Caption);
-            if (caption != null)
-            {
-                caption.Margin = new Thickness(12, 8, 0, 0);
-
-                var element = new StackPanel
-                {
-                    HorizontalAlignment = HorizontalAlignment.Center
-                };
-
-                element.Children.Add(content);
-                element.Children.Add(caption);
-
-                return element;
-            }
-
-            return content;
+            return WithCaption(content, block.Caption, 12, HorizontalAlignment.Center);
         }
 
-        private FrameworkElement ProcessVideo(IClientService clientService, PageBlockVideo block, PageBlock parent)
+        private FrameworkElement ProcessVideo(PageBlockVideo block, PageBlock parent)
         {
             if (block.Video == null)
             {
@@ -1498,32 +1395,14 @@ namespace Telegram.Common
             }
 
             // See ProcessPhoto: the gallery is built on tap, not collected here.
-            var message = CreateMessage(clientService, new MessageVideo(block.Video, Array.Empty<AlternativeVideo>(), Array.Empty<VideoStoryboard>(), null, 0, null, false, block.HasSpoiler, false));
+            var message = _context.CreateMessage(0, new MessageVideo(block.Video, Array.Empty<AlternativeVideo>(), Array.Empty<VideoStoryboard>(), null, 0, null, false, block.HasSpoiler, false));
             var content = new VideoContent(message, album: parent is PageBlockCollage);
-            content.HorizontalAlignment = parent is PageBlockCollage or PageBlockSlideshow ? HorizontalAlignment.Stretch : HorizontalAlignment.Center;
-            content.ClearValue(FrameworkElement.MaxWidthProperty);
-            content.ClearValue(FrameworkElement.MaxHeightProperty);
+            SetMediaLayout(content, parent is PageBlockCollage or PageBlockSlideshow ? HorizontalAlignment.Stretch : HorizontalAlignment.Center);
 
-            var caption = ProcessCaption(clientService, block.Caption);
-            if (caption != null)
-            {
-                caption.Margin = new Thickness(12, 8, 0, 0);
-
-                var element = new StackPanel
-                {
-                    HorizontalAlignment = HorizontalAlignment.Center
-                };
-
-                element.Children.Add(content);
-                element.Children.Add(caption);
-
-                return element;
-            }
-
-            return content;
+            return WithCaption(content, block.Caption, 12, HorizontalAlignment.Center);
         }
 
-        private FrameworkElement ProcessAnimation(IClientService clientService, PageBlockAnimation block)
+        private FrameworkElement ProcessAnimation(PageBlockAnimation block)
         {
             if (block.Animation == null)
             {
@@ -1531,102 +1410,36 @@ namespace Telegram.Common
             }
 
             // See ProcessPhoto: the gallery is built on tap, not collected here.
-            var message = CreateMessage(clientService, new MessageAnimation(block.Animation, null, false, block.HasSpoiler, false));
+            var message = _context.CreateMessage(0, new MessageAnimation(block.Animation, null, false, block.HasSpoiler, false));
             var content = new AnimationContent(message);
-            content.HorizontalAlignment = HorizontalAlignment.Center;
-            content.ClearValue(FrameworkElement.MaxWidthProperty);
-            content.ClearValue(FrameworkElement.MaxHeightProperty);
+            SetMediaLayout(content, HorizontalAlignment.Center);
 
-            //if (block.Animation.AnimationValue.Local.IsDownloadingCompleted)
-            //{
-            //    _animations.Add(content.GetPlaybackElement());
-            //}
-
-            var caption = ProcessCaption(clientService, block.Caption);
-            if (caption != null)
-            {
-                caption.Margin = new Thickness(12, 8, 0, 0);
-
-                var element = new StackPanel
-                {
-                    HorizontalAlignment = HorizontalAlignment.Center
-                };
-
-                element.Children.Add(content);
-                element.Children.Add(caption);
-
-                return element;
-            }
-
-            return content;
+            return WithCaption(content, block.Caption, 12, HorizontalAlignment.Center);
         }
 
-        private FrameworkElement ProcessAudio(IClientService clientService, PageBlockAudio block)
+        private FrameworkElement ProcessAudio(PageBlockAudio block)
         {
-            var message = CreateMessage(clientService, block.Audio.AudioValue.Id, new MessageAudio(block.Audio, string.Empty.AsFormattedText()));
+            var message = _context.CreateMessage(block.Audio.AudioValue.Id, new MessageAudio(block.Audio, string.Empty.AsFormattedText()));
             var content = new AudioContent(message);
             content.Padding = new Thickness();
-            content.HorizontalAlignment = HorizontalAlignment.Left;
-            content.ClearValue(FrameworkElement.MaxWidthProperty);
-            content.ClearValue(FrameworkElement.MaxHeightProperty);
+            SetMediaLayout(content, HorizontalAlignment.Left);
 
-            var caption = ProcessCaption(clientService, block.Caption);
-            if (caption != null)
-            {
-                caption.Margin = new Thickness(0, 8, 0, 0);
-
-                var element = new StackPanel();
-
-                element.Children.Add(content);
-                element.Children.Add(caption);
-
-                return element;
-            }
-
-            return content;
+            return WithCaption(content, block.Caption, 0);
         }
 
-        private FrameworkElement ProcessVoiceNote(IClientService clientService, PageBlockVoiceNote block)
+        private FrameworkElement ProcessVoiceNote(PageBlockVoiceNote block)
         {
-            var message = CreateMessage(clientService, block.VoiceNote.Voice.Id, new MessageVoiceNote(block.VoiceNote, string.Empty.AsFormattedText(), true));
+            var message = _context.CreateMessage(block.VoiceNote.Voice.Id, new MessageVoiceNote(block.VoiceNote, string.Empty.AsFormattedText(), true));
             var content = new VoiceNoteContent(message);
             content.Padding = new Thickness();
-            content.HorizontalAlignment = HorizontalAlignment.Left;
-            content.ClearValue(FrameworkElement.MaxWidthProperty);
-            content.ClearValue(FrameworkElement.MaxHeightProperty);
+            SetMediaLayout(content, HorizontalAlignment.Left);
 
-            var caption = ProcessCaption(clientService, block.Caption);
-            if (caption != null)
-            {
-                caption.Margin = new Thickness(0, 8, 0, 0);
-
-                var element = new StackPanel();
-
-                element.Children.Add(content);
-                element.Children.Add(caption);
-
-                return element;
-            }
-
-            return content;
+            return WithCaption(content, block.Caption, 0);
         }
 
-        // Media blocks render through the message content controls, so each one needs a
-        // message to live in. Only the host can build it: a rich message has a real chat
-        // and delegate behind it, an instant view has neither.
-        private MessageViewModel CreateMessage(IClientService clientService, MessageContent content)
+        private FrameworkElement ProcessEmbed(PageBlockEmbedded block)
         {
-            return _context.CreateMessage(0, content);
-        }
-
-        private MessageViewModel CreateMessage(IClientService clientService, long id, MessageContent content)
-        {
-            return _context.CreateMessage(id, content);
-        }
-
-        private FrameworkElement ProcessEmbed(IClientService clientService, PageBlockEmbedded block)
-        {
-            var element = new StackPanel { Style = _context.Resources["BlockEmbedStyle"] as Style };
+            var element = new StackPanel();
 
             var view = new WebViewer();
 
@@ -1634,13 +1447,7 @@ namespace Telegram.Common
             {
                 view.Loaded -= loaded;
 
-                // TODO: auto-size
-
-                if (!block.AllowScrolling)
-                {
-                    // TODO: block scrolling
-                    //await view.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync("document.querySelector('body').style.overflow='hidden'");
-                }
+                // TODO: auto-size, and AllowScrolling
                 if (!string.IsNullOrEmpty(block.Html))
                 {
                     view.NavigateToString(block.Html.Replace("src=\"//", "src=\"https://"));
@@ -1660,14 +1467,6 @@ namespace Telegram.Common
             view.Loaded += loaded;
             view.Unloaded += unloaded;
 
-            //if (block.HasPosterPhotoId)
-            //{
-            //    var photo = page.Photos.FirstOrDefault(x => x.Id == block.PosterPhotoId);
-            //    var image = new ImageView();
-            //    image.Source = (ImageSource)DefaultPhotoConverter.Convert(photo, "thumbnail");
-            //    image.Constraint = photo;
-            //    child = image;
-            //}
             var ratio = new AspectView();
             ratio.MaxWidth = block.Width;
             ratio.MaxHeight = block.Height;
@@ -1676,7 +1475,7 @@ namespace Telegram.Common
 
             element.Children.Add(ratio);
 
-            var caption = ProcessCaption(clientService, block.Caption);
+            var caption = ProcessCaption(block.Caption);
             if (caption != null)
             {
                 caption.Margin = new Thickness(12, 8, 0, 0);
@@ -1686,14 +1485,14 @@ namespace Telegram.Common
             return element;
         }
 
-        private FrameworkElement ProcessSlideshow(IClientService clientService, PageBlockSlideshow block)
+        private FrameworkElement ProcessSlideshow(PageBlockSlideshow block)
         {
             object constraint = null;
 
             var items = new List<FrameworkElement>();
             foreach (var item in block.Blocks)
             {
-                var child = ProcessBlock(clientService, item, block);
+                var child = ProcessBlock(item, block);
                 if (child != null)
                 {
                     child.Tag = item;
@@ -1743,30 +1542,11 @@ namespace Telegram.Common
             content.Children.Add(flip);
             content.Children.Add(pager);
 
-            var caption = ProcessCaption(clientService, block.Caption);
-            if (caption != null)
-            {
-                var element = new StackPanel
-                {
-                    Style = _context.Resources["BlockSlideshowStyle"] as Style
-                };
-
-                caption.Margin = new Thickness(12, 8, 0, 0);
-
-                element.Children.Add(content);
-                element.Children.Add(caption);
-
-                return element;
-            }
-
-            return content;
+            return WithCaption(content, block.Caption, 12, HorizontalAlignment.Center);
         }
 
         public sealed partial class PageBlockCollageContent : Grid
         {
-            //public MessageViewModel Message => _message;
-            //private MessageViewModel _message;
-
             private readonly PageBlockCollageAlbum _collage;
 
             private class PageBlockCollageAlbum : MessageAlbumBase
@@ -1796,10 +1576,6 @@ namespace Telegram.Common
                             {
                                 yield return new Size(videoMedia.Video.Thumbnail.Width, videoMedia.Video.Thumbnail.Height);
                             }
-                            //else if (videoMedia.Cover != null)
-                            //{
-                            //    yield return GetClosestPhotoSizeWithSize(videoMedia.Cover.Sizes, 1280, false);
-                            //}
                         }
                         else
                         {
@@ -1819,11 +1595,6 @@ namespace Telegram.Common
 
             protected override Size MeasureOverride(Size availableSize)
             {
-                if (_collage == null /*|| _collage.Count <= 1*/)
-                {
-                    return base.MeasureOverride(availableSize);
-                }
-
                 var positions = _collage.GetPositionsForWidth(availableSize.Width, true);
 
                 for (int i = 0; i < Math.Min(positions.Item1.Length, Children.Count); i++)
@@ -1837,11 +1608,6 @@ namespace Telegram.Common
 
             protected override Size ArrangeOverride(Size finalSize)
             {
-                if (_collage == null /*|| _collage.Count <= 1*/)
-                {
-                    return base.ArrangeOverride(finalSize);
-                }
-
                 var positions = _positions;
                 if (positions.Item1 == null || positions.Item1.Length == 1)
                 {
@@ -1857,13 +1623,13 @@ namespace Telegram.Common
             }
         }
 
-        private FrameworkElement ProcessCollage(IClientService clientService, PageBlockCollage block)
+        private FrameworkElement ProcessCollage(PageBlockCollage block)
         {
             var content = new PageBlockCollageContent(block);
 
             foreach (var item in block.Blocks)
             {
-                var child = ProcessBlock(clientService, item, block);
+                var child = ProcessBlock(item, block);
                 if (child != null)
                 {
                     child.Tag = item;
@@ -1871,32 +1637,19 @@ namespace Telegram.Common
                 }
             }
 
-            var caption = ProcessCaption(clientService, block.Caption);
-            if (caption != null)
-            {
-                caption.Margin = new Thickness(12, 8, 0, 0);
-
-                var element = new StackPanel();
-
-                element.Children.Add(content);
-                element.Children.Add(caption);
-
-                return element;
-            }
-
-            return content;
+            return WithCaption(content, block.Caption, 12);
         }
 
-        private FrameworkElement ProcessEmbedPost(IClientService clientService, PageBlockEmbeddedPost block)
+        private FrameworkElement ProcessEmbedPost(PageBlockEmbeddedPost block)
         {
-            var element = new StackPanel { Style = _context.Resources["BlockEmbedPostStyle"] as Style };
+            var element = new StackPanel { Style = GetStyle("BlockEmbedPostStyle") };
 
             var header = new Grid();
             header.RowDefinitions.Add(1, GridUnitType.Auto);
             header.RowDefinitions.Add(1, GridUnitType.Auto);
             header.ColumnDefinitions.Add(1, GridUnitType.Auto);
             header.ColumnDefinitions.Add(new ColumnDefinition());
-            header.Margin = new Thickness(_padding, 0, 0, 0);
+            header.Margin = new Thickness(HorizontalPadding, 0, 0, 0);
 
             var photo = block.AuthorPhoto;
             if (photo != null)
@@ -1904,8 +1657,7 @@ namespace Telegram.Common
                 var ellipse = new Ellipse();
                 ellipse.Width = 36;
                 ellipse.Height = 36;
-                ellipse.Margin = new Thickness(0, 0, _padding, 0);
-                //ellipse.Fill = new ImageBrush { ImageSource = (ImageSource)DefaultPhotoConverter.Convert(photo, true), Stretch = Stretch.UniformToFill, AlignmentX = AlignmentX.Center, AlignmentY = AlignmentY.Center };
+                ellipse.Margin = new Thickness(0, 0, HorizontalPadding, 0);
                 Grid.SetRowSpan(ellipse, 2);
 
                 header.Children.Add(ellipse);
@@ -1920,8 +1672,7 @@ namespace Telegram.Common
             var textDate = new TextBlock();
             textDate.Text = Formatter.ToLocalTime(block.Date).ToString("dd MMMM yyyy");
             textDate.VerticalAlignment = VerticalAlignment.Top;
-            textDate.Style = (Style)_context.Resources["CaptionTextBlockStyle"];
-            textDate.Foreground = (SolidColorBrush)_context.Resources["SystemControlDisabledChromeDisabledLowBrush"];
+            textDate.Style = GetStyle("InfoCaptionTextBlockStyle");
             Grid.SetColumn(textDate, 1);
             Grid.SetRow(textDate, 1);
 
@@ -1933,25 +1684,28 @@ namespace Telegram.Common
             PageBlock previousBlock = null;
             foreach (var subBlock in block.Blocks)
             {
-                var subLayout = ProcessBlock(clientService, subBlock, block);
-                var spacing = SpacingBetweenBlocks(previousBlock, block);
-
+                var subLayout = ProcessBlock(subBlock, block);
                 if (subLayout != null)
                 {
-                    subLayout.Margin = new Thickness(_padding, spacing, _padding, 0);
-                    element.Children.Add(subLayout);
-                }
+                    var padding = subBlock is PageBlockTable ? 0 : HorizontalPadding;
 
-                previousBlock = block;
-                FrameworkElement previousElement = subLayout;
+                    subLayout.Margin = new Thickness(padding, SpacingAboveBlock(previousBlock, subBlock), padding, SpacingBelowBlock(subBlock));
+                    subLayout.Tag = subBlock;
+                    element.Children.Add(subLayout);
+
+                    if (!IsInvisible(subBlock))
+                    {
+                        previousBlock = subBlock;
+                    }
+                }
             }
 
             return element;
         }
 
-        private FrameworkElement ProcessAnchor(IClientService clientService, PageBlockAnchor block)
+        private FrameworkElement ProcessAnchor(PageBlockAnchor block)
         {
-            var element = new Border();
+            var element = new Border { Tag = block };
             _anchors[block.Name] = element;
 
             return element;
@@ -1970,16 +1724,11 @@ namespace Telegram.Common
                 or PageBlockVideo { Caption: null };
         }
 
-        // Recomputes every block's vertical margins from its neighbours. Called after
-        // each diff so add/move/remove all keep spacing correct (a single change can
-        // affect the previous block, the next block, and the first/last edges).
-        //   - consecutive paragraphs: no gap between them
-        //   - any other adjacent pair: 8px gap (carried as the lower block's top)
-        //   - first block (unless full media): 4px top
-        //   - last block (unless full media): 6px bottom
-        // LayoutRoot.Children is kept 1:1 with blocks by the diff (null elements are
-        // inserted as Border placeholders), so indices line up.
-        public void UpdateSpacing(Panel panel, Vector<PageBlock> blocks, bool root)
+        // Recomputes the margins of a message's own blocks from their neighbours, after each diff: a
+        // single change can affect the previous block, the next one, and the first and last edges.
+        // The panel is kept 1:1 with the blocks by the diff, which stands a Border in for a block
+        // that renders nothing.
+        public void UpdateSpacing(Panel panel, Vector<PageBlock> blocks)
         {
             var count = Math.Min(blocks.Count, panel.Children.Count);
 
@@ -1992,183 +1741,99 @@ namespace Telegram.Common
                 }
 
                 var block = blocks[i];
-                var padding = root ? PaddingForBlock(block) : 0;
+                var margin = MarginForBlock(previousBlock, block);
 
-                double top;
                 if (i == 0)
                 {
-                    top = root && block is PageBlockAudio ? 4 : 0;
-                    //top = IsFullMedia(block) ? 0 : 4;
-                }
-                else if (block is PageBlockAnchor || (block is PageBlockParagraph && previousBlock is PageBlockParagraph))
-                {
-                    top = 0;
-                }
-                else if (block is PageBlockButtonRow && previousBlock is PageBlockButtonRow)
-                {
-                    top = 4;
-                }
-                else if (block is PageBlockDivider)
-                {
-                    top = 12;
-                }
-                else
-                {
-                    top = 8;
+                    margin.Top = block is PageBlockAudio ? 4 : 0;
                 }
 
-                var bottom = block is PageBlockDivider ? 4 : root && i == count - 1 && !IsFullMedia(block) ? 6 : 0;
+                if (i == count - 1 && block is not PageBlockDivider && !IsFullMedia(block))
+                {
+                    margin.Bottom = 6;
+                }
 
-                //var margin = new Thickness(padding, top, padding, bottom);
-                //if (element.Margin != margin)
-                //{
-                //    element.Margin = margin;
-                //}
-
-                element.Margin = new Thickness(padding, top, padding, bottom);
+                element.Margin = margin;
                 element.Tag = block;
 
-                previousBlock = block is PageBlockAnchor ? previousBlock : block;
+                if (!IsInvisible(block))
+                {
+                    previousBlock = block;
+                }
             }
         }
 
-        private double SpacingBetweenBlocks(PageBlock upper, PageBlock lower)
+        // The blocks inside another one, spaced as a message's own but flush with the edges. One that
+        // renders nothing is left out, so the spacing and the Tag go by what was added.
+        private void AppendBlocks(Panel panel, Vector<PageBlock> blocks, PageBlock parent)
         {
-            if (lower is PageBlockCover or PageBlockChatLink)
-            {
-                return 0;
-            }
+            var first = true;
 
-            if (upper is PageBlockDetails && lower is PageBlockDetails)
+            PageBlock previousBlock = null;
+            foreach (var block in blocks)
             {
-                return 0;
-            }
+                var element = ProcessBlock(block, parent);
+                if (element == null)
+                {
+                    continue;
+                }
 
-            return 12;
+                element.Margin = new Thickness(0, first ? 0 : SpacingAboveBlock(previousBlock, block), 0, SpacingBelowBlock(block));
+                element.Tag = block;
 
-            if (lower is PageBlockCover or PageBlockChatLink)
-            {
-                return 0;
-            }
-            else if (lower is PageBlockDivider || upper is PageBlockDivider)
-            {
-                return 15; // 25;
-            }
-            else if (lower is PageBlockBlockQuote || upper is PageBlockBlockQuote || lower is PageBlockPullQuote || upper is PageBlockPullQuote)
-            {
-                return 17; // 27;
-            }
-            else if (lower is PageBlockTitle)
-            {
-                return 12; // 20;
-            }
-            else if (lower is PageBlockAuthorDate)
-            {
-                if (upper is PageBlockTitle)
-                {
-                    return 16; // 26;
-                }
-                else
-                {
-                    return 12; // 20;
-                }
-            }
-            else if (lower is PageBlockParagraph)
-            {
-                if (upper is PageBlockTitle or PageBlockAuthorDate)
-                {
-                    return 20; // 34;
-                }
-                else if (upper is PageBlockHeader or PageBlockSubheader)
-                {
-                    return 15; // 25;
-                }
-                else if (upper is PageBlockParagraph)
-                {
-                    return 15; // 25;
-                }
-                else if (upper is PageBlockList)
-                {
-                    return 19; // 31;
-                }
-                else if (upper is PageBlockPreformatted)
-                {
-                    return 11; // 19;
-                }
-                else
-                {
-                    return 12; // 20;
-                }
-            }
-            else if (lower is PageBlockList)
-            {
-                if (upper is PageBlockTitle or PageBlockAuthorDate)
-                {
-                    return 20; // 34;
-                }
-                else if (upper is PageBlockHeader or PageBlockSubheader)
-                {
-                    return 19; // 31;
-                }
-                else if (upper is PageBlockParagraph or PageBlockList)
-                {
-                    return 19; // 31;
-                }
-                else if (upper is PageBlockPreformatted)
-                {
-                    return 11; // 19;
-                }
-                else
-                {
-                    return 12; // 20;
-                }
-            }
-            else if (lower is PageBlockPreformatted)
-            {
-                if (upper is PageBlockParagraph)
-                {
-                    return 11; // 19;
-                }
-                else
-                {
-                    return 12; // 20;
-                }
-            }
-            else if (lower is PageBlockHeader)
-            {
-                return 20; // 32;
-            }
-            else if (lower is PageBlockSubheader)
-            {
-                return 20; // 32;
-            }
-            else if (lower == null)
-            {
-                if (upper is PageBlockFooter)
-                {
-                    return 14; // 24;
-                }
-                else
-                {
-                    return 14; // 24;
-                }
-            }
+                panel.Children.Add(element);
+                first = false;
 
-            return 12; // 20;
+                if (!IsInvisible(block))
+                {
+                    previousBlock = block;
+                }
+            }
+        }
+
+        /// <summary>
+        /// The margin of a host's own block below another one, the edges of the content aside.
+        /// </summary>
+        public Thickness MarginForBlock(PageBlock upper, PageBlock block)
+        {
+            var padding = PaddingForBlock(block);
+            return new Thickness(padding, SpacingAboveBlock(upper, block), padding, SpacingBelowBlock(block));
+        }
+
+        /// <summary>
+        /// Whether a block has nothing to see, so that the spacing goes by the ones around it.
+        /// </summary>
+        public static bool IsInvisible(PageBlock block)
+        {
+            return block is PageBlockAnchor or PageBlockChatLink;
+        }
+
+        private double SpacingAboveBlock(PageBlock upper, PageBlock lower)
+        {
+            return (upper, lower) switch
+            {
+                (_, PageBlockAnchor or PageBlockChatLink) => 0,
+                (PageBlockParagraph, PageBlockParagraph) => ParagraphSpacing,
+                (PageBlockButtonRow, PageBlockButtonRow) => 4,
+                (_, PageBlockDivider) => 12,
+                _ => 8
+            };
+        }
+
+        private static double SpacingBelowBlock(PageBlock block)
+        {
+            return block is PageBlockDivider ? 4 : 0;
         }
 
         private double PaddingForBlock(PageBlock block)
         {
-            if (block is PageBlockCover or PageBlockMap or
+            // A table insets its own grid, so that it scrolls up to the edges.
+            return block is PageBlockCover or PageBlockMap or
                 PageBlockPhoto or PageBlockVideo or
                 PageBlockCollage or PageBlockSlideshow or PageBlockChatLink or
-                PageBlockTable)
-            {
-                return 0.0;
-            }
-
-            return 10;
-            return _padding;
+                PageBlockTable
+                ? 0
+                : HorizontalPadding;
         }
     }
 }

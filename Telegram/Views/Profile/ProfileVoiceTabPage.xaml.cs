@@ -6,6 +6,8 @@
 //
 
 using System;
+using Telegram.Collections;
+using Telegram.Common;
 using Telegram.Controls.Cells;
 using Telegram.Controls.Chats;
 using Telegram.Navigation.Services;
@@ -13,6 +15,7 @@ using Telegram.Navigation;
 using Telegram.ViewModels;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
+using Windows.UI.Xaml.Controls.Primitives;
 using Windows.UI.Xaml.Media.Animation;
 using Windows.UI.Xaml.Navigation;
 
@@ -20,9 +23,12 @@ namespace Telegram.Views.Profile
 {
     public sealed partial class ProfileVoiceTabPage : ProfileTabPage
     {
+        private readonly PlaceholderListHandler _placeholders;
+
         public ProfileVoiceTabPage()
         {
             InitializeComponent();
+            _placeholders = new PlaceholderListHandler(ScrollingHost, UpdateContainer);
             ScrollingHost.RegisterPropertyChangedCallback(ListViewBase.SelectionModeProperty, OnCellSelectionModeChanged);
         }
 
@@ -43,6 +49,23 @@ namespace Telegram.Views.Profile
             }
         }
 
+        private void UpdateContainer(SelectorItem container, object item)
+        {
+            if (ViewModel == null || container.ContentTemplateRoot is not SharedVoiceCell cell)
+            {
+                return;
+            }
+
+            if (MediaMessage.FromItem(item) is MessageWithOwner message)
+            {
+                cell.UpdateMessage(message);
+            }
+            else
+            {
+                cell.Hide();
+            }
+        }
+
         private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
         {
             try
@@ -51,7 +74,7 @@ namespace Telegram.Views.Profile
                 {
                     return;
                 }
-                else if (args.ItemContainer.ContentTemplateRoot is SharedVoiceCell cell)
+                else if (args.ItemContainer.ContentTemplateRoot is SharedVoiceCell)
                 {
                     if (!IsProfile)
                     {
@@ -59,14 +82,7 @@ namespace Telegram.Views.Profile
                         args.ItemContainer.Background = TransparentBackground;
                     }
 
-                    if (args.Item is MessageWithOwner message)
-                    {
-                        cell.UpdateMessage(message);
-                    }
-                    else
-                    {
-                        cell.Hide();
-                    }
+                    UpdateContainer(args.ItemContainer, args.Item);
 
                     if (args.ItemContainer is TableAccessibleChatListViewItem container)
                     {

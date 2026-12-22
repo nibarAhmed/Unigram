@@ -10,6 +10,7 @@ using Telegram.Common;
 using Telegram.Controls;
 using Telegram.Services;
 using Telegram.Td.Api;
+using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 using Windows.UI.Xaml.Documents;
 
@@ -126,7 +127,7 @@ namespace Telegram.Views.Popups
             ToLanguage.Text = toName;
 
             RichBlock.ShowHideSkeleton(true);
-            RichBlock.UpdateView(_clientService, text.Blocks, !text.IsFull);
+            RichBlock.UpdateView(_clientService, text.Blocks);
 
             Opened += OnOpened;
         }
@@ -187,10 +188,14 @@ namespace Telegram.Views.Popups
                 }
 
                 RichBlock.ShowHideSkeleton(false);
-                RichBlock.UpdateView(_clientService, richTranslation.Blocks, !richTranslation.IsFull);
+                RichBlock.UpdateView(_clientService, richTranslation.Blocks);
             }
             else if (response is Error error)
             {
+                // The two share a cell, and the error is written in the other one.
+                RichBlock.Visibility = Visibility.Collapsed;
+                RichBlock.ShowHideSkeleton(false);
+
                 Block.ShowHideSkeleton(false);
 
                 if (error.Code == 429)

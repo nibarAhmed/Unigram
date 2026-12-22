@@ -14,14 +14,16 @@
     <TelegramCsWinRT Condition="'$(TelegramCsWinRT)' == ''">3</TelegramCsWinRT>
   </PropertyGroup>
 
-  <!-- The TFM revision is what selects CsWinRT in the .NET SDK: .1 is CsWinRT 3, .0 CsWinRT 2. -->
+  <!-- The TFM revision is what selects CsWinRT in the .NET SDK: .1 is CsWinRT 3, .0 CsWinRT 2.
+       .NET 10, not 11: from 11 the runtime fails fast before managed code on an x64 CPU without
+       SSE4.2 and POPCNT, and the Store app still reaches such PCs on Windows 10. -->
   <PropertyGroup Condition="'$(TelegramCsWinRT)' == '3'">
-    <TelegramWinUITargetFramework>net11.0-windows10.0.26100.1</TelegramWinUITargetFramework>
+    <TelegramWinUITargetFramework>net10.0-windows10.0.26100.1</TelegramWinUITargetFramework>
     <TelegramWindowsSdkPackageVersion>10.0.26100.88-preview</TelegramWindowsSdkPackageVersion>
     <TelegramCsWinRTVersion>3.0.0-preview.261104.1</TelegramCsWinRTVersion>
   </PropertyGroup>
   <PropertyGroup Condition="'$(TelegramCsWinRT)' == '2'">
-    <TelegramWinUITargetFramework>net11.0-windows10.0.26100.0</TelegramWinUITargetFramework>
+    <TelegramWinUITargetFramework>net10.0-windows10.0.26100.0</TelegramWinUITargetFramework>
     <!-- The projection the SDK picks by default, .57, casts the result of the *Interop window
          helpers (UserConsentVerifierInterop and others) to a generic interface, which NativeAOT
          cannot do. This one is built against the CsWinRT below; move the two together. -->

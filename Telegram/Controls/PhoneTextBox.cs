@@ -52,8 +52,10 @@ namespace Telegram.Controls
             SetFormattedText(formatted);
         }
 
+        // The length alone: the log travels with crash reports, and the text is a phone number.
         private void OnTextChanged(object sender, TextChangedEventArgs e)
         {
+            Logger.Info($"Length: {Text.Length}");
             SelectionStart = _selectionStart;
         }
 

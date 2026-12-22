@@ -284,6 +284,7 @@
     <Compile Include="Common\NormalizingStringBuilder.cs" />
     <Compile Include="Common\VideoPreloader.cs" />
     <Compile Include="Common\VisualUtilities.Skeleton.cs" />
+    <Compile Include="Common\WebAppLaunchConfirmation.cs" />
     <Compile Include="Common\WebAppStorage.cs" />
     <Compile Include="Common\WebProxyCarrierHost.cs" />
     <Compile Include="Common\WebProxyCarrierHost.Uwp.cs" />
@@ -1013,6 +1014,7 @@
     <Compile Include="Common\VisualUtilities.cs" />
     <Compile Include="Common\WatchDog.cs" />
     <Compile Include="Common\XamlResourceLoader.cs" />
+    <Compile Include="Common\PlaceholderListHandler.cs" />
     <Compile Include="Common\ZoomableListHandler.cs" />
     <Compile Include="Constants.Secret.cs" />
     <Compile Include="Controls\AnimatedIconButton.cs" />
@@ -2358,6 +2360,9 @@
     </Compile>
     <Compile Include="Views\Popups\JoinChatPopup.xaml.cs">
       <DependentUpon>JoinChatPopup.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="Views\Popups\WebAppLaunchPopup.xaml.cs">
+      <DependentUpon>WebAppLaunchPopup.xaml</DependentUpon>
     </Compile>
     <Compile Include="Views\Popups\LoginUrlInfoPopup.xaml.cs">
       <DependentUpon>LoginUrlInfoPopup.xaml</DependentUpon>
@@ -5089,6 +5094,10 @@
       <SubType>Designer</SubType>
     </Page>
     <Page Include="Views\Popups\JoinChatPopup.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="Views\Popups\WebAppLaunchPopup.xaml">
       <Generator>MSBuild:Compile</Generator>
       <SubType>Designer</SubType>
     </Page>

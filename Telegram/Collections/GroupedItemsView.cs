@@ -10,6 +10,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading.Tasks;
+using Telegram.Common;
 using Windows.Foundation;
 using Windows.Foundation.Collections;
 using Windows.UI.Xaml;
@@ -30,6 +31,8 @@ namespace Telegram.Collections
     /// XAML's own grouped view raises with is E_BOUNDS here;</item>
     /// <item>a group is never reported as changed: <c>ItemChanged</c> on <c>CollectionGroups</c>
     /// fails fast inside the panel. A header that changes goes out as a removal and an insertion;</item>
+    /// <item>an item is never reported as changed either, for the reason
+    /// <see cref="IPlaceholderSource"/> gives. It is filled, and <see cref="ItemLoaded"/> raised;</item>
     /// <item>nothing is raised once <see cref="Detach"/> has been called, because a change reaching a
     /// list that is tearing down is a crash.</item>
     /// </list>
@@ -37,7 +40,7 @@ namespace Telegram.Collections
     /// while the ranges change, never from inside layout.
     /// UI thread only.
     /// </remarks>
-    public sealed partial class GroupedItemsView : VirtualVector, ICollectionView, IItemsRangeInfo, ISupportIncrementalLoading
+    public sealed partial class GroupedItemsView : VirtualVector, ICollectionView, IItemsRangeInfo, ISupportIncrementalLoading, IPlaceholderSource
     {
         private readonly List<ItemsGroup> _groups = new();
         private readonly GroupsVector _groupsVector;
@@ -90,6 +93,8 @@ namespace Telegram.Collections
         public IReadOnlyList<ItemsGroup> Groups => _groups;
 
         public bool IsDetached => _detached;
+
+        public event Action<int> ItemLoaded;
 
         public override int Count => _count;
 
@@ -366,7 +371,7 @@ namespace Telegram.Collections
             ScheduleTracking();
         }
 
-        internal void OnGroupItemsChanged(ItemsGroup group)
+        internal void OnGroupItemsLoaded(ItemsGroup group)
         {
             if (_detached)
             {
@@ -376,7 +381,7 @@ namespace Telegram.Collections
             var start = group.Offset;
             var end = group.Offset + group.Count - 1;
 
-            // Only what the list holds needs telling: anything else is read when it is reached.
+            // Only what the list holds needs drawing: anything else is read when it is reached.
             for (int i = 0; i < _trackedCount; i++)
             {
                 var first = Math.Max(_trackedFirst[i], start);
@@ -386,7 +391,7 @@ namespace Telegram.Collections
                 {
                     if (!IsTrackedBefore(index, i))
                     {
-                        Raise(CollectionChange.ItemChanged, index);
+                        ItemLoaded?.Invoke(index);
                     }
                 }
             }
@@ -659,7 +664,7 @@ namespace Telegram.Collections
     /// <summary>
     /// One group of a <see cref="GroupedItemsView"/>. <see cref="Count"/> is what the view has been
     /// told: a subclass changes what it holds and then reports it through <see cref="Reset"/>,
-    /// <see cref="Append"/> or <see cref="NotifyItemsChanged"/>.
+    /// <see cref="Append"/> or <see cref="NotifyItemsLoaded"/>.
     /// </summary>
     public abstract partial class ItemsGroup : ICollectionViewGroup
     {
@@ -734,8 +739,8 @@ namespace Telegram.Collections
         }
 
         /// <summary>
-        /// Called before a reset or a change is reported, when the items handed out so far stop
-        /// being the group's.
+        /// Called before a reset is reported, when the items handed out so far stop being the
+        /// group's.
         /// </summary>
         protected virtual void OnItemsReplaced()
         {
@@ -781,19 +786,18 @@ namespace Telegram.Collections
         }
 
         /// <summary>
-        /// Reports that the items have been replaced, the count unchanged. Only the ones the list
-        /// holds are re-read now.
+        /// Reports that the items handed out so far have been filled with their data, the objects
+        /// and the count unchanged. Only the ones the list holds are drawn again.
         /// </summary>
-        protected void NotifyItemsChanged()
+        protected void NotifyItemsLoaded()
         {
-            OnItemsReplaced();
-            Owner?.OnGroupItemsChanged(this);
+            Owner?.OnGroupItemsLoaded(this);
         }
     }
 
     /// <summary>
     /// A group whose items are made on first read and kept, which is what the list's reference
-    /// comparisons need, until the group is reset or changed. The array is only allocated once
+    /// comparisons need, until the group is reset. The array is only allocated once
     /// something is read.
     /// </summary>
     public abstract partial class CachedItemsGroup<T> : ItemsGroup where T : class
@@ -822,6 +826,14 @@ namespace Telegram.Collections
             }
 
             return item;
+        }
+
+        /// <summary>
+        /// The item already made for an index, or null.
+        /// </summary>
+        protected T GetCachedItem(int index)
+        {
+            return _cache != null && index < _cache.Length ? _cache[index] : null;
         }
 
         protected override int IndexOfItem(object item)

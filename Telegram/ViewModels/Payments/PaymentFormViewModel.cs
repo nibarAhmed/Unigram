@@ -517,7 +517,10 @@ namespace Telegram.ViewModels.Payments
                     Aggregator.Subscribe<UpdateNewMessage>(this, Handle);
 
                     // TODO: WebView2 within the app
-                    await Windows.System.Launcher.LaunchUriAsync(uri);
+                    if (MessageHelper.IsWebUrl(uri))
+                    {
+                        await Windows.System.Launcher.LaunchUriAsync(uri);
+                    }
                 }
                 else
                 {

@@ -6,6 +6,7 @@
 //
 
 using System;
+using Telegram.Collections;
 using Telegram.Common;
 using Telegram.Controls;
 using Telegram.Controls.Chats;
@@ -99,14 +100,19 @@ namespace Telegram.Views.Profile
 
         private void Message_DragStarting(UIElement sender, DragStartingEventArgs args)
         {
-            MessageHelper.DragStarting(sender, ScrollingHost.ItemFromContainer(sender) as MessageWithOwner, args);
+            MessageHelper.DragStarting(sender, GetMessage(sender), args);
+        }
+
+        private MessageWithOwner GetMessage(UIElement container)
+        {
+            return MediaMessage.FromItem(ScrollingHost.ItemFromContainer(container));
         }
 
         #region Context menu
 
         private async void Message_ContextRequested(UIElement sender, ContextRequestedEventArgs args)
         {
-            var message = ScrollingHost.ItemFromContainer(sender) as MessageWithOwner;
+            var message = GetMessage(sender);
             if (message == null)
             {
                 return;
@@ -234,6 +240,12 @@ namespace Telegram.Views.Profile
         // or UI Automation, and does what clicking the cell does.
         protected void OnCellItemClick(object sender, ItemClickEventArgs e)
         {
+            // The cell still holds the message it showed before.
+            if (e.ClickedItem is MediaMessage { IsLoaded: false })
+            {
+                return;
+            }
+
             if (ScrollingHost.ContainerFromItem(e.ClickedItem) is SelectorItem { ContentTemplateRoot: ButtonBase { IsEnabled: true } button }
                 && FrameworkElementAutomationPeer.CreatePeerForElement(button)?.GetPattern(PatternInterface.Invoke) is IInvokeProvider provider)
             {

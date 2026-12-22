@@ -79,6 +79,7 @@ namespace winrt::Telegram::Native::implementation
         static void OverrideScaleForCurrentView(int32_t value);
         static void ResetScaleForCurrentView();
         static int32_t GetScaleForCurrentView();
+        static void ExcludeFrameFromScaleOverride(int64_t window);
 
         static void PrepareCoreWindowClose(winrt::Windows::UI::Core::CoreWindow const& window);
 

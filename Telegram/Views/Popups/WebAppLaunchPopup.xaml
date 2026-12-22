@@ -1,0 +1,54 @@
+<controls:ModalPopup x:Class="Telegram.Views.Popups.WebAppLaunchPopup"
+                     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                     xmlns:controls="using:Telegram.Controls"
+                     Title="{x:Null}"
+                     Padding="24,0,24,24"
+                     mc:Ignorable="d">
+
+    <StackPanel>
+        <controls:ProfilePicture x:Name="Photo"
+                                 Size="64"
+                                 HorizontalAlignment="Center"
+                                 Margin="0,24,0,8" />
+
+        <Grid HorizontalAlignment="Center">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <controls:CustomEmojiIcon x:Name="BotVerified"
+                                      Visibility="Collapsed"
+                                      VerticalAlignment="Bottom"
+                                      Margin="0,0,4,4" />
+
+            <TextBlock x:Name="Title"
+                       Style="{StaticResource PopupTextBlockStyle}"
+                       TextAlignment="Center"
+                       VerticalAlignment="Bottom"
+                       Grid.Column="1" />
+
+            <controls:IdentityIcon x:Name="Identity"
+                                   VerticalAlignment="Bottom"
+                                   Margin="4,0,0,4"
+                                   Grid.Column="2" />
+        </Grid>
+
+        <HyperlinkButton Content="{CustomResource MoreAboutThisBot}"
+                         Click="MoreInfo_Click"
+                         HorizontalAlignment="Center"
+                         Margin="0,0,0,12" />
+
+        <TextBlock x:Name="Message"
+                   Style="{StaticResource BodyTextBlockStyle}"
+                   TextAlignment="Center"
+                   TextWrapping="Wrap" />
+
+        <CheckBox x:Name="AllowWriteAccess"
+                  Visibility="Collapsed"
+                  Margin="0,16,0,-4" />
+    </StackPanel>
+</controls:ModalPopup>

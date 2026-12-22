@@ -58,7 +58,10 @@ namespace Telegram.Views
 
         public InstantPage()
         {
-            _renderer = new PageBlockRenderer(this);
+            _renderer = new PageBlockRenderer(this)
+            {
+                ParagraphSpacing = 8
+            };
 
             InitializeComponent();
             Transition = PageTransition.None;
@@ -122,14 +125,13 @@ namespace Telegram.Views
         {
             foreach (var item in ScrollingHost.Items)
             {
-                if (item is DependencyObject element)
+                if (item is UIElement element)
                 {
                     _renderer.Release(element);
                 }
             }
 
             ScrollingHost.Items.Clear();
-            _renderer.ClearAnchors();
 
             var args = e.Parameter as InstantPageArgs;
             if (args?.InstantView == null)
@@ -173,44 +175,39 @@ namespace Telegram.Views
                 ViewsLabel.Text = string.Empty;
             }
 
-            var processed = 0;
             PageBlock previousBlock = null;
             FrameworkElement previousElement = null;
             FrameworkElement firstElement = null;
             foreach (var block in instantView.Blocks)
             {
-                var element = _renderer.ProcessBlock(ViewModel.ClientService, block, null);
-                var spacing = SpacingBetweenBlocks(previousBlock, block);
-                var padding = PaddingForBlock(block);
-
+                var element = _renderer.ProcessBlock(block);
                 if (element != null)
                 {
-                    if (block is PageBlockChatLink && previousBlock is PageBlockCover)
-                    {
-                        if (previousElement is StackPanel stack && element is Button)
-                        {
-                            element.Style = Resources["CoverChannelBlockStyle"] as Style;
-                            element.Margin = new Thickness(padding, -40, padding, 0);
-                            stack.Children.Insert(1, element);
-                        }
-                    }
-                    else
-                    {
-                        element.Margin = new Thickness(padding, spacing, padding, 0);
+                    var margin = _renderer.MarginForBlock(previousBlock, block);
+                    var invisible = PageBlockRenderer.IsInvisible(block);
 
-                        // How a tapped medium finds the block it came from — the delegate
-                        // walks up from the tapped control until it hits a Tag like this.
-                        element.Tag = block;
-
-                        ScrollingHost.Items.Add(element);
+                    // Away from the header, which only a cover touches.
+                    if (previousBlock == null && !invisible)
+                    {
+                        margin.Top = block is PageBlockCover ? 0 : 12;
                     }
+
+                    element.Margin = margin;
+
+                    // How a tapped medium finds the block it came from — the delegate
+                    // walks up from the tapped control until it hits a Tag like this.
+                    element.Tag = block;
+
+                    ScrollingHost.Items.Add(element);
+
+                    if (!invisible)
+                    {
+                        previousBlock = block;
+                    }
+
+                    firstElement ??= element;
+                    previousElement = element;
                 }
-
-                firstElement ??= element;
-
-                previousBlock = block;
-                previousElement = element;
-                processed++;
             }
 
             if (firstElement != null)
@@ -238,12 +235,9 @@ namespace Telegram.Views
 
         #region IPageBlockContext
 
-        ResourceDictionary IPageBlockContext.Resources => Resources;
+        IClientService IPageBlockContext.ClientService => ViewModel.ClientService;
 
-        // The page is loaded before it renders, and never recycled block-by-block.
-        bool IPageBlockContext.IsConnected => true;
-
-        // Nothing streams into an instant view: it arrives whole.
+        // An instant view is never translated in place.
         bool IPageBlockContext.IsSkeletonVisible => false;
 
         MessageViewModel IPageBlockContext.CreateMessage(long id, MessageContent content)
@@ -297,143 +291,6 @@ namespace Telegram.Views
         }
 
         #endregion
-
-        private double SpacingBetweenBlocks(PageBlock upper, PageBlock lower)
-        {
-            if (lower is PageBlockCover or PageBlockChatLink)
-            {
-                return 0;
-            }
-
-            if (upper is PageBlockDetails && lower is PageBlockDetails)
-            {
-                return 0;
-            }
-
-            return 12;
-
-            if (lower is PageBlockCover or PageBlockChatLink)
-            {
-                return 0;
-            }
-            else if (lower is PageBlockDivider || upper is PageBlockDivider)
-            {
-                return 15; // 25;
-            }
-            else if (lower is PageBlockBlockQuote || upper is PageBlockBlockQuote || lower is PageBlockPullQuote || upper is PageBlockPullQuote)
-            {
-                return 17; // 27;
-            }
-            else if (lower is PageBlockTitle)
-            {
-                return 12; // 20;
-            }
-            else if (lower is PageBlockAuthorDate)
-            {
-                if (upper is PageBlockTitle)
-                {
-                    return 16; // 26;
-                }
-                else
-                {
-                    return 12; // 20;
-                }
-            }
-            else if (lower is PageBlockParagraph)
-            {
-                if (upper is PageBlockTitle or PageBlockAuthorDate)
-                {
-                    return 20; // 34;
-                }
-                else if (upper is PageBlockHeader or PageBlockSubheader)
-                {
-                    return 15; // 25;
-                }
-                else if (upper is PageBlockParagraph)
-                {
-                    return 15; // 25;
-                }
-                else if (upper is PageBlockList)
-                {
-                    return 19; // 31;
-                }
-                else if (upper is PageBlockPreformatted)
-                {
-                    return 11; // 19;
-                }
-                else
-                {
-                    return 12; // 20;
-                }
-            }
-            else if (lower is PageBlockList)
-            {
-                if (upper is PageBlockTitle or PageBlockAuthorDate)
-                {
-                    return 20; // 34;
-                }
-                else if (upper is PageBlockHeader or PageBlockSubheader)
-                {
-                    return 19; // 31;
-                }
-                else if (upper is PageBlockParagraph or PageBlockList)
-                {
-                    return 19; // 31;
-                }
-                else if (upper is PageBlockPreformatted)
-                {
-                    return 11; // 19;
-                }
-                else
-                {
-                    return 12; // 20;
-                }
-            }
-            else if (lower is PageBlockPreformatted)
-            {
-                if (upper is PageBlockParagraph)
-                {
-                    return 11; // 19;
-                }
-                else
-                {
-                    return 12; // 20;
-                }
-            }
-            else if (lower is PageBlockHeader)
-            {
-                return 20; // 32;
-            }
-            else if (lower is PageBlockSubheader)
-            {
-                return 20; // 32;
-            }
-            else if (lower == null)
-            {
-                if (upper is PageBlockFooter)
-                {
-                    return 14; // 24;
-                }
-                else
-                {
-                    return 14; // 24;
-                }
-            }
-
-            return 12; // 20;
-        }
-
-        private double PaddingForBlock(PageBlock block)
-        {
-            if (block is PageBlockCover or PageBlockPreformatted or
-                PageBlockPhoto or PageBlockVideo or
-                PageBlockSlideshow or PageBlockChatLink)
-            {
-                return 0.0;
-            }
-
-            return 12;
-        }
 
         private async void Hyperlink_Click(RichTextAnchorLink anchorLinkText)
         {

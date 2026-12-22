@@ -1521,6 +1521,7 @@ namespace Telegram.Controls
                 return;
             }
 
+            var position = _backDriver.Position.X;
             _backDriver = null;
 
             // A commit has already taken the chip off the tracker, and its burst outlives both the
@@ -1539,12 +1540,19 @@ namespace Telegram.Controls
             _backIndicatorCircleActivated.StopAnimation("Opacity");
             _backIndicatorArrowActivated.StopAnimation("Opacity");
 
-            var progress = (_backIndicator.Offset.X - BackIndicatorOrigin) / BackIndicatorTravel;
+            // Worked out from the tracker, because an animated property reads back as the last value
+            // set on it and not as the animated one.
+            var progress = Math.Clamp((-position - BackGestureStartThreshold) / (BackGestureThreshold - BackGestureStartThreshold), 0, 1);
             if (progress <= 0)
             {
                 _backIndicator.Opacity = 0;
                 return;
             }
+
+            var scale = (BackIndicatorBackgroundRadius + progress * (BackIndicatorRippleRadius - BackIndicatorBackgroundRadius)) / BackIndicatorRippleRadius;
+
+            _backIndicator.Offset = new Vector3(BackIndicatorOrigin + progress * BackIndicatorTravel, ((float)DetailRoot.ActualHeight - BackIndicatorBurstRadius * 2) / 2, 0);
+            _backIndicatorRipple.Scale = new Vector3(scale, scale, 1);
 
             // Chrome's abort: the chip retreats the way it came rather than blinking out.
             var compositor = _backIndicator.Compositor;
@@ -1739,6 +1747,14 @@ namespace Telegram.Controls
             {
                 CommitBackGesture();
             }
+            else
+            {
+                DetachBackGesture(sender);
+            }
+
+            // The touchpad stays with this source until its tracker is idle, so a page could not be
+            // scrolled while the tracker glided back.
+            sender.TryUpdatePosition(Vector3.Zero);
         }
 
         private void OnBackIdleStateEntered(InteractionTracker sender, InteractionTrackerIdleStateEnteredArgs args)

@@ -248,9 +248,9 @@
                   caption, a credit, a footer. Here rather than beside the implicit
                   DirectTextBlock style in CommonStyles, because the renderer looks these up by
                   name and a merged dictionary is not searched by TryGetValue - the ones they
-                  mirror are the two above and PullquoteCreditStyle in the page's own
-                  resources. Neither carries CodeForeground: the direct engine draws code in
-                  the colour of the text around it.  -->
+                  mirror are the two above and PullquoteCreditStyle below. Neither carries
+                  CodeForeground: the direct engine draws code in the colour of the text around
+                  it.  -->
             <Style x:Key="InfoCaptionDirectTextBlockStyle"
                    TargetType="controls:DirectTextBlock">
                 <Setter Property="FontFamily"
@@ -279,6 +279,81 @@
                         Value="{ThemeResource MessageForegroundLinkBrush}" />
                 <Setter Property="SelectionHighlightColor"
                         Value="{ThemeResource MessageHeaderBorderBrush}" />
+            </Style>
+
+            <!--  The blocks of the same renderer. One copy for every page: in InstantContent's
+                  template, each rich message would build its own.  -->
+            <Style x:Key="BlockAuthorDateTextBlockStyle"
+                   TargetType="TextBlock"
+                   BasedOn="{StaticResource BodyTextBlockStyle}">
+                <Setter Property="FontFamily"
+                        Value="{ThemeResource EmojiThemeFontFamily}" />
+                <Setter Property="Foreground"
+                        Value="{ThemeResource SystemControlDisabledChromeDisabledLowBrush}" />
+                <Setter Property="TextWrapping"
+                        Value="Wrap" />
+            </Style>
+
+            <Style x:Key="BlockDividerStyle"
+                   TargetType="Rectangle">
+                <Setter Property="Fill"
+                        Value="{ThemeResource SettingsItemBorderBrush}" />
+                <Setter Property="Height"
+                        Value="1" />
+            </Style>
+
+            <Style x:Key="BlockPullquoteStyle"
+                   TargetType="Grid">
+                <Setter Property="Background"
+                        Value="{ThemeResource MessageHeaderBorderBrush}" />
+            </Style>
+
+            <Style x:Key="BlockPullquoteIconStyle"
+                   TargetType="TextBlock">
+                <Setter Property="Foreground"
+                        Value="{ThemeResource MessageHeaderForegroundBrush}" />
+            </Style>
+
+            <Style x:Key="BlockEmbedPostStyle"
+                   TargetType="StackPanel">
+                <Setter Property="BorderBrush"
+                        Value="{ThemeResource TextFillColorPrimaryBrush}" />
+                <Setter Property="BorderThickness"
+                        Value="2,0,0,0" />
+            </Style>
+
+            <Style x:Key="BlockRelatedArticlesHeaderPanelStyle"
+                   TargetType="Border">
+                <Setter Property="Background"
+                        Value="{ThemeResource PageSubHeaderBackgroundBrush}" />
+                <Setter Property="Margin"
+                        Value="0,0" />
+                <Setter Property="Padding"
+                        Value="0,8" />
+            </Style>
+
+            <Style x:Key="BlockTableCellStyle"
+                   TargetType="Border">
+                <Setter Property="BorderBrush"
+                        Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            </Style>
+
+            <Style x:Key="BlockTableHeaderStyle"
+                   TargetType="Border">
+                <Setter Property="Background"
+                        Value="{ThemeResource ControlAltFillColorSecondaryBrush}" />
+                <Setter Property="BorderBrush"
+                        Value="{ThemeResource CardStrokeColorDefaultBrush}" />
+            </Style>
+
+            <Style x:Key="PullquoteCreditStyle"
+                   TargetType="controls:FormattedTextBlock">
+                <Setter Property="Foreground"
+                        Value="{ThemeResource MessageHeaderForegroundBrush}" />
+                <Setter Property="CodeForeground"
+                        Value="{ThemeResource MessageHeaderForegroundBrush}" />
+                <Setter Property="IconForeground"
+                        Value="{ThemeResource MessageHeaderForegroundBrush}" />
             </Style>
 
             <Style TargetType="PivotItem">

@@ -7,7 +7,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Threading;
 using Telegram.Collections;
 using Telegram.Common;
 using Telegram.Controls.RichEditor;
@@ -26,23 +25,10 @@ namespace Telegram.Controls.Messages.Content
 {
     public sealed partial class InstantContent : ControlEx, IContent, IPageBlockContext
     {
-        private CancellationTokenSource _instantViewToken;
-
         private MessageViewModel _message;
         public MessageViewModel Message => _message;
 
         private IMessageDelegate _delegate;
-
-        public InstantContent(MessageViewModel message)
-        {
-            _message = message;
-            _renderer = new PageBlockRenderer(this)
-            {
-                HorizontalPadding = 10
-            };
-
-            DefaultStyleKey = typeof(InstantContent);
-        }
 
         public InstantContent()
         {
@@ -54,26 +40,31 @@ namespace Telegram.Controls.Messages.Content
             DefaultStyleKey = typeof(InstantContent);
         }
 
+        public InstantContent(MessageViewModel message)
+            : this()
+        {
+            _message = message;
+        }
+
         #region InitializeComponent
 
         private StackPanel LayoutRoot;
-        private bool _templateApplied;
 
         protected override void OnApplyTemplate()
         {
             LayoutRoot = GetTemplateChild(nameof(LayoutRoot)) as StackPanel;
 
-            _templateApplied = true;
+            // Given before there was anything to build them in.
+            var blocks = _blocks;
+            _blocks = null;
 
             if (_message != null)
             {
                 UpdateMessage(_message);
             }
-            else if (_prevValue != null)
+            else if (blocks != null)
             {
-                var blocks = _prevValue;
-                _prevValue = null;
-                UpdateView(_clientService, blocks, false);
+                UpdateView(_clientService, blocks);
             }
         }
 
@@ -121,25 +112,40 @@ namespace Telegram.Controls.Messages.Content
 
         public void UpdateMessage(MessageViewModel message)
         {
-            _instantViewToken?.Cancel();
-            _instantViewToken = new CancellationTokenSource();
-
             _message = message;
 
-            var text = GetContent(message);
-            if (text == null || !_templateApplied)
+            var content = GetContent(message);
+            if (content == null || LayoutRoot == null)
             {
                 return;
             }
 
-            UpdateDelegate(text, message.Delegate);
-            UpdateInstantView(message, text, _instantViewToken.Token);
+            UpdateDelegate(content, message.Delegate);
+
+            var processedText = message.SummarizedText ?? message.TranslatedText;
+            var pending = processedText is MessageTranslateResultPending;
+
+            // Hidden before the update and shown after it, so that no skeleton is made for a block
+            // the update removes, nor for one it adds only to take it away.
+            if (!pending)
+            {
+                ShowHideSkeleton(false);
+            }
+
+            UpdateView(message.ClientService, content.Blocks);
+
+            if (pending)
+            {
+                ShowHideSkeleton(true);
+            }
+
+            ShowHideMore(!content.IsFull);
         }
 
         public void UpdateChatDraft(DialogMessageDelegate delegato, DraftMessageContentRichMessage richMessage)
         {
             UpdateDelegate(richMessage.Message, delegato);
-            UpdateView(delegato.ClientService, richMessage.Message.Blocks, false);
+            UpdateView(delegato.ClientService, richMessage.Message.Blocks);
         }
 
         /// <summary>
@@ -177,7 +183,6 @@ namespace Telegram.Controls.Messages.Content
 
         public void Recycle()
         {
-            _instantViewToken?.Cancel();
             _message = null;
 
             // What is built belongs to this message: its media's messages carry its chat.
@@ -186,23 +191,17 @@ namespace Telegram.Controls.Messages.Content
 
         private void ClearView()
         {
-            _prevValue = null;
+            _blocks = null;
 
             if (LayoutRoot == null)
             {
                 return;
             }
 
+            ShowHideMore(false);
+
             _renderer.Release(LayoutRoot);
-            _renderer.ClearAnchors();
-
             LayoutRoot.Children.Clear();
-
-            if (_showMore != null)
-            {
-                _showMore.Click -= ShowMore_Click;
-                _showMore = null;
-            }
         }
 
         public bool IsValid(MessageContent content, bool primary)
@@ -225,17 +224,7 @@ namespace Telegram.Controls.Messages.Content
                 return false;
             }
 
-            var ranges = new List<RichQuoteRange>(selection.Count);
-
-            foreach (var range in selection)
-            {
-                if (range.Item.QuoteSource is object source)
-                {
-                    ranges.Add(new RichQuoteRange(source, range.Item.GetSourceOffset(range.Start), range.Item.GetSourceOffset(range.End)));
-                }
-            }
-
-            return PageBlockHelper.TryGetQuote(richMessage.Message.Blocks, ranges, lengthMax, out texts, out position);
+            return PageBlockHelper.TryGetQuote(richMessage.Message.Blocks, GetQuoteRanges(selection), lengthMax, out texts, out position);
         }
 
         /// <summary>
@@ -250,6 +239,11 @@ namespace Telegram.Controls.Messages.Content
                 return null;
             }
 
+            return RichDocumentConverter.FromSelection(content.Blocks, PageBlockHelper.GetSelectionRanges(content.Blocks, GetQuoteRanges(selection)));
+        }
+
+        private static List<RichQuoteRange> GetQuoteRanges(IReadOnlyList<TextSelectionRange> selection)
+        {
             var ranges = new List<RichQuoteRange>(selection.Count);
 
             foreach (var range in selection)
@@ -260,7 +254,7 @@ namespace Telegram.Controls.Messages.Content
                 }
             }
 
-            return RichDocumentConverter.FromSelection(content.Blocks, PageBlockHelper.GetSelectionRanges(content.Blocks, ranges));
+            return ranges;
         }
 
         /// <summary>
@@ -349,7 +343,7 @@ namespace Telegram.Controls.Messages.Content
                 return richMessage.RichMessage;
             }
 
-            var content = message?.GeneratedContent ?? message?.Content;
+            var content = message.GeneratedContent ?? message.Content;
             if (content is MessageRichMessage text)
             {
                 return text.Message;
@@ -358,31 +352,16 @@ namespace Telegram.Controls.Messages.Content
             return null;
         }
 
-
-        private async void UpdateInstantView(MessageViewModel message, RichMessage linkPreview, CancellationToken token)
-        {
-            //var response = await _message.ClientService.SendAsync(new GetFullRichMessage(message.ChatId, message.Id));
-            //if (response is RichMessage richMessage && /*instantView.IsFull &&*/ !token.IsCancellationRequested)
-            {
-                var processedText = message.SummarizedText ?? message.TranslatedText;
-
-                ShowHideSkeleton(processedText is MessageTranslateResultPending);
-                UpdateView(message.ClientService, linkPreview.Blocks, !linkPreview.IsFull);
-            }
-
-            ShowHideMore(!linkPreview.IsFull);
-        }
-
         private ButtonEx _showMore;
 
         private void ShowHideMore(bool show)
         {
-            if (_showMore != null == show)
+            if (show == (_showMore != null))
             {
                 return;
             }
 
-            if (_showMore == null)
+            if (show)
             {
                 _showMore = new ButtonEx();
                 _showMore.Style = BootStrapper.Current.Resources["InstantViewButtonStyle"] as Style;
@@ -395,6 +374,9 @@ namespace Telegram.Controls.Messages.Content
             else
             {
                 LayoutRoot.Children.Remove(_showMore);
+
+                _showMore.Click -= ShowMore_Click;
+                _showMore = null;
             }
         }
 
@@ -407,12 +389,10 @@ namespace Telegram.Controls.Messages.Content
             }
 
             var showMore = _showMore;
-            var token = _instantViewToken.Token;
-
             showMore?.ShowSkeleton();
 
             var response = await message.ClientService.SendAsync(new GetFullRichMessage(message.ChatId, message.Id));
-            if (response is RichMessage richMessage && /*instantView.IsFull &&*/ !token.IsCancellationRequested)
+            if (response is RichMessage richMessage && message == _message)
             {
                 message.Delegate.NavigationService.NavigateToInstant(new WebPageInstantView(richMessage.Blocks, 0, 2, richMessage.IsRtl, richMessage.IsFull, null), "tg://test");
             }
@@ -424,27 +404,61 @@ namespace Telegram.Controls.Messages.Content
 
         public void ShowHideSkeleton(bool show)
         {
-            _skeletonCollapsed = !show;
-        }
-
-        private IClientService _clientService;
-        private Vector<PageBlock> _prevValue;
-
-        public void UpdateView(IClientService clientService, Vector<PageBlock> blocks, bool part)
-        {
-            // Kept for the whole lifetime, not just while the template is pending: the
-            // renderer asks for a message back (IPageBlockContext.CreateMessage) outside
-            // of any UpdateView call, and this control can render without a message at all.
-            _clientService = clientService;
-
-            if (!_templateApplied)
+            if (_skeletonCollapsed != show)
             {
-                _prevValue = blocks;
                 return;
             }
 
-            var prev = _prevValue ?? Array.Empty<PageBlock>();
-            var diff = DiffCalculator.Create(prev, blocks, PageBlockHelper.Compare);
+            _skeletonCollapsed = !show;
+
+            // The blocks already built too: an update keeps the ones it does not change.
+            if (LayoutRoot != null)
+            {
+                _renderer.ShowHideSkeleton(LayoutRoot, show);
+            }
+        }
+
+        private IClientService _clientService;
+
+        // What LayoutRoot shows or, until the template is applied, what it is to show.
+        private Vector<PageBlock> _blocks;
+
+        public void UpdateView(IClientService clientService, Vector<PageBlock> blocks)
+        {
+            _clientService = clientService;
+
+            if (LayoutRoot == null)
+            {
+                _blocks = blocks;
+                return;
+            }
+
+            // A message is updated for much more than its content.
+            if (ReferenceEquals(_blocks, blocks))
+            {
+                return;
+            }
+
+            if (_blocks == null || _blocks.Count == 0)
+            {
+                for (int i = 0; i < blocks.Count; i++)
+                {
+                    LayoutRoot.Children.Insert(i, CreateElement(blocks[i]));
+                }
+            }
+            else
+            {
+                UpdateBlocks(_blocks, blocks);
+            }
+
+            _renderer.UpdateSpacing(LayoutRoot, blocks);
+
+            _blocks = blocks;
+        }
+
+        private void UpdateBlocks(Vector<PageBlock> prev, Vector<PageBlock> next)
+        {
+            var diff = DiffCalculator.Create(prev, next, PageBlockHelper.Compare);
 
             var added = 0;
             var removed = 0;
@@ -455,52 +469,29 @@ namespace Telegram.Controls.Messages.Content
                 if (diff.State == DiffState.Add)
                 {
                     added++;
-
-                    var element = _renderer.ProcessBlock(clientService, diff.NewValue, null);
-                    if (element != null)
-                    {
-                        LayoutRoot.Children.Insert(diff.NewIndex, element);
-                    }
-                    else
-                    {
-                        LayoutRoot.Children.Insert(diff.NewIndex, new Border());
-                    }
-
-                    //UpdateItem(diff.NewValue, null, diff.NewIndex);
+                    LayoutRoot.Children.Insert(diff.NewIndex, CreateElement(diff.NewValue));
                 }
                 else if (diff.State == DiffState.Move && diff.OldIndex < LayoutRoot.Children.Count && diff.NewIndex < LayoutRoot.Children.Count)
                 {
                     moved++;
-
-                    //UpdateItem(diff.OldValue, diff.NewValue);
                     LayoutRoot.Children.Move((uint)diff.OldIndex, (uint)diff.NewIndex);
                 }
                 else if (diff.State == DiffState.Remove && diff.OldIndex < LayoutRoot.Children.Count)
                 {
-                    //if (diff.OldValue is MessageReaction oldReaction)
-                    //{
-                    //    _cache.Remove(oldReaction.Type);
-                    //}
-
                     removed++;
 
-                    // Before the remove, while it is still in the tree to be walked.
                     _renderer.Release(LayoutRoot.Children[diff.OldIndex]);
-
                     LayoutRoot.Children.RemoveAt(diff.OldIndex);
-
-                    if (diff.OldValue is PageBlockAnchor anchor)
-                    {
-                        _renderer.RemoveAnchor(anchor.Name);
-                    }
                 }
             }
 
             Logger.Info(string.Format("Added: {0}, removed: {1}, moved: {2}", added, removed, moved));
+        }
 
-            _renderer.UpdateSpacing(LayoutRoot, blocks, true);
-
-            _prevValue = blocks;
+        // Every block has an element, as the diff's indices are the panel's.
+        private UIElement CreateElement(PageBlock block)
+        {
+            return _renderer.ProcessBlock(block) ?? new Border();
         }
 
         #region IPageBlockContext
@@ -510,15 +501,13 @@ namespace Telegram.Controls.Messages.Content
         // bubble and buttons can actually be answered.
         private readonly PageBlockRenderer _renderer;
 
-        ResourceDictionary IPageBlockContext.Resources => LayoutRoot.Resources;
-
-        bool IPageBlockContext.IsConnected => IsConnected;
+        IClientService IPageBlockContext.ClientService => _clientService;
 
         bool IPageBlockContext.IsSkeletonVisible => !_skeletonCollapsed;
 
         MessageViewModel IPageBlockContext.CreateMessage(long id, MessageContent content)
         {
-            return new MessageViewModel(_clientService ?? _message?.ClientService, _delegate, _message?.Chat, null, null, new Message { Id = id, Content = content, SchedulingState = new MessageSchedulingStateSendWhenOnline() });
+            return new MessageViewModel(_clientService, _delegate, _message?.Chat, null, null, new Message { Id = id, Content = content, SchedulingState = new MessageSchedulingStateSendWhenOnline() });
         }
 
         void IPageBlockContext.TextEntityClick(TextEntityClickEventArgs args)
@@ -541,7 +530,7 @@ namespace Telegram.Controls.Messages.Content
 
         void IPageBlockContext.OpenUrl(string url)
         {
-            MessageHelper.OpenUrl(_clientService ?? _message?.ClientService, _message?.Delegate?.NavigationService ?? _delegate?.NavigationService, url);
+            MessageHelper.OpenUrl(_clientService, _message?.Delegate?.NavigationService ?? _delegate?.NavigationService, url);
         }
 
         void IPageBlockContext.OpenInlineButton(InlineButton button)

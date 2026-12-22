@@ -8966,6 +8966,8 @@
 
 
     <string name="BotWebViewStartPermission">To launch this web app, you will connect to its website.</string>
+    <string name="BotWebViewStartPermission2">By launching this mini app, you agree to the **Terms of Service for Mini Apps**.</string>
+    <string name="BotWebViewStartPermissionLink">https://telegram.org/tos/mini-apps</string>
 
 
 

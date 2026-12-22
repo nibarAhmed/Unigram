@@ -43,6 +43,7 @@ namespace Telegram.Controls.Drawers
         public event EventHandler ChoosingItem;
 
         private readonly AnimatedListHandler _handler;
+        private readonly PlaceholderListHandler _placeholders;
         private readonly ZoomableListHandler _zoomer;
 
         private readonly AnimatedListHandler _toolbarHandler;
@@ -67,6 +68,8 @@ namespace Telegram.Controls.Drawers
 
             _handler = new AnimatedListHandler(List, AnimatedListType.Stickers);
             _toolbarHandler = new AnimatedListHandler(Toolbar, AnimatedListType.Stickers);
+
+            _placeholders = new PlaceholderListHandler(List, OnItemLoaded);
 
             _zoomer = new ZoomableListHandler(List);
             _zoomer.Opening += Zoomer_Opening;
@@ -266,18 +269,31 @@ namespace Telegram.Controls.Drawers
 
         private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
         {
-            var animation = args.ItemContainer.ContentTemplateRoot as AnimatedImage;
-            var sticker = args.Item as StickerViewModel;
-
-            if (args.InRecycleQueue || sticker == null)
+            if (args.InRecycleQueue || args.Item is not StickerViewModel)
             {
+                var animation = args.ItemContainer.ContentTemplateRoot as AnimatedImage;
                 animation.Source = null;
                 return;
             }
 
-            // A placeholder's set reports its stickers through the view once it loads, and the
-            // container is prepared again.
-            if (sticker.StickerValue != null)
+            UpdateContainer(args.ItemContainer, args.Item);
+            args.Handled = true;
+        }
+
+        private void OnItemLoaded(SelectorItem container, object item)
+        {
+            UpdateContainer(container, item);
+            _handler.ThrottleVisibleItems();
+        }
+
+        private void UpdateContainer(SelectorItem container, object item)
+        {
+            if (container.ContentTemplateRoot is not AnimatedImage animation)
+            {
+                return;
+            }
+
+            if (item is StickerViewModel { StickerValue: not null } sticker && ViewModel != null)
             {
 #if WINUI3
                 animation.AtlasGroup = AtlasGroup.Stickers;
@@ -288,8 +304,6 @@ namespace Telegram.Controls.Drawers
             {
                 animation.Source = null;
             }
-
-            args.Handled = true;
         }
 
         private void Toolbar_ContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)

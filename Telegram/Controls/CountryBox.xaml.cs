@@ -25,6 +25,7 @@ namespace Telegram.Controls
 
             _countries = new DiffObservableCollection<Country>(Country.All, new CountryDiffHandler());
             Input.ItemsSource = _countries;
+            Input.RegisterPropertyChangedCallback(AutoSuggestBox.IsSuggestionListOpenProperty, OnSuggestionListOpenChanged);
         }
 
         public object Header
@@ -41,6 +42,11 @@ namespace Telegram.Controls
 
         public event EventHandler SelectionChanged;
 
+        private void OnSuggestionListOpenChanged(DependencyObject sender, DependencyProperty dp)
+        {
+            Logger.Info(Input.IsSuggestionListOpen);
+        }
+
         private void OnTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
         {
             if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput)
@@ -56,6 +62,7 @@ namespace Telegram.Controls
             }
 
             _countries.ReplaceDiff(Country.All.Where(x => x.DisplayName.Contains(sender.Text, StringComparison.OrdinalIgnoreCase)));
+            Logger.Info($"Length: {sender.Text.Length}, countries: {_countries.Count}");
         }
 
         private void OnSuggestionChosen(AutoSuggestBox sender, AutoSuggestBoxSuggestionChosenEventArgs args)
@@ -67,6 +74,8 @@ namespace Telegram.Controls
 
         private void OnQuerySubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
         {
+            Logger.Info($"Chosen: {args.ChosenSuggestion != null}");
+
             if (args.ChosenSuggestion is Country country)
             {
                 _country = country;
