@@ -117,11 +117,11 @@ namespace Telegram.VirtualBuffer
                     VirtualBufferWin32.WINEVENT_OUTOFCONTEXT);
             }
 
-            _isLocked = QueryInitialLockState();
+            _isLocked = QueryLockState();
             CaptureCurrentForegroundIfExternal();
         }
 
-        private static bool QueryInitialLockState()
+        private static bool QueryLockState()
         {
             // WTSINFOEX has Level (4 bytes) + 4 bytes alignment padding before WTSINFOEX_LEVEL1
             // (SessionId at +8, SessionState at +12, SessionFlags at +16).
@@ -273,6 +273,9 @@ namespace Telegram.VirtualBuffer
                     VirtualBufferWin32.WTS_CONSOLE_DISCONNECT => true,
                     VirtualBufferWin32.WTS_REMOTE_DISCONNECT => true,
                     VirtualBufferWin32.WTS_SESSION_UNLOCK => false,
+                    // A session moved between RDP and the console may never have been locked.
+                    VirtualBufferWin32.WTS_CONSOLE_CONNECT => QueryLockState(),
+                    VirtualBufferWin32.WTS_REMOTE_CONNECT => QueryLockState(),
                     _ => null
                 };
 

@@ -144,6 +144,12 @@ namespace Telegram.Services
                     // No secondary windows are open, no calls are in progress, no audio is being played.
                     //ClientService.Close(true);
                 }
+#if WINUI3
+                else
+                {
+                    VirtualBuffer.VirtualBufferHost.Current.TryUpdateOnline(this);
+                }
+#endif
             }
         }
 

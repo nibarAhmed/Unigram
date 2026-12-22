@@ -120,6 +120,9 @@ namespace Telegram
                 aggregator?.Publish(new UpdateWindowActivated(active));
 
                 var clientService = navigation.Session.Resolve<IClientService>();
+#if WINUI3
+                if (!VirtualBuffer.VirtualBufferHost.Current.TryUpdateOnline(navigation.Session))
+#endif
                 clientService?.Options.Online = active;
             }
         }

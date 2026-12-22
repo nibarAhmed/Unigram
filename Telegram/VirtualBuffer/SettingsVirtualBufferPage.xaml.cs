@@ -6,6 +6,8 @@
 //
 
 #if WINUI3
+using System;
+using Telegram.Common;
 using Telegram.Navigation;
 using Telegram.Services;
 using Telegram.VirtualBuffer.Core;
@@ -19,6 +21,8 @@ namespace Telegram.VirtualBuffer
 {
     public sealed partial class SettingsVirtualBufferPage : HostedPage
     {
+        private static readonly int[] _idleMinutes = { 1, 2, 5, 10, 15, 30, 60 };
+
         private bool _loading;
 
         public SettingsVirtualBufferPage()
@@ -31,6 +35,11 @@ namespace Telegram.VirtualBuffer
             SpeechModeComboBox.Items.Add(Strings.VirtualBufferSpeechModeAll);
             SpeechModeComboBox.Items.Add(Strings.VirtualBufferSpeechModeMentionsRepliesPrivate);
             SpeechModeComboBox.Items.Add(Strings.FilterMuted);
+
+            foreach (var minutes in _idleMinutes)
+            {
+                IdleMinutesComboBox.Items.Add(Locale.Declension(Strings.R.Minutes, minutes));
+            }
 
             SenderNameComboBox.Items.Add(Strings.VirtualBufferSenderNameNone);
             SenderNameComboBox.Items.Add(Strings.VirtualBufferSenderNameSent);
@@ -47,6 +56,8 @@ namespace Telegram.VirtualBuffer
             {
                 EnableCheckBox.IsChecked = AppSettings.VirtualBufferEnabled;
                 ShowNotificationsCheckBox.IsChecked = AppSettings.VirtualBufferShowToasts;
+                StayOnlineCheckBox.IsChecked = AppSettings.VirtualBufferStayOnline;
+                IdleMinutesComboBox.SelectedIndex = Array.IndexOf(_idleMinutes, AppSettings.VirtualBufferIdleMinutes);
                 SpeechModeComboBox.SelectedIndex = (int)AppSettings.VirtualBufferSpeechMode;
                 UseUnigramChatFormatCheckBox.IsChecked = AppSettings.VirtualBufferUseUnigramChatFormat;
                 var parts = AppSettings.VirtualBufferChatFormatParts;
@@ -79,6 +90,8 @@ namespace Telegram.VirtualBuffer
             bool enabled = AppSettings.VirtualBufferEnabled;
             bool customFormatEnabled = enabled && !AppSettings.VirtualBufferUseUnigramChatFormat;
             ShowNotificationsCheckBox.IsEnabled = enabled;
+            StayOnlineCheckBox.IsEnabled = enabled;
+            IdleMinutesComboBox.IsEnabled = enabled && AppSettings.VirtualBufferStayOnline;
             SpeechModeComboBox.IsEnabled = enabled;
             UseUnigramChatFormatCheckBox.IsEnabled = enabled;
             ChatPartTypeCheckBox.IsEnabled = customFormatEnabled;
@@ -117,6 +130,27 @@ namespace Telegram.VirtualBuffer
             }
 
             AppSettings.VirtualBufferShowToasts = ShowNotificationsCheckBox.IsChecked == true;
+        }
+
+        private void StayOnlineCheckBox_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading)
+            {
+                return;
+            }
+
+            AppSettings.VirtualBufferStayOnline = StayOnlineCheckBox.IsChecked == true;
+            UpdateEnabledState();
+        }
+
+        private void IdleMinutesComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_loading || IdleMinutesComboBox.SelectedIndex < 0)
+            {
+                return;
+            }
+
+            AppSettings.VirtualBufferIdleMinutes = _idleMinutes[IdleMinutesComboBox.SelectedIndex];
         }
 
         private void SpeechModeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)

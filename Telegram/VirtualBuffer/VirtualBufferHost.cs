@@ -165,6 +165,7 @@ namespace Telegram.VirtualBuffer
         private DispatcherQueue _dispatcher;
         private GlobalHotkeyManager _hotkeys;
         private PrismSpeechEngine _prism;
+        private OnlinePresence _presence;
         private ChatRecordSession _recordSession;
         private bool _recordingPending;
         private MediaPlayer _previewPlayer;
@@ -225,7 +226,36 @@ namespace Telegram.VirtualBuffer
                 {
                     Deactivate();
                 }
+
+                UpdatePresence();
             });
+        }
+
+        private void UpdatePresence()
+        {
+            if (_active && AppSettings.VirtualBufferStayOnline)
+            {
+                _presence ??= new OnlinePresence(_dispatcher, _hotkeys);
+                _presence.Update();
+            }
+            else
+            {
+                _presence?.Dispose();
+                _presence = null;
+            }
+        }
+
+        // False when the online status of this session is left to its window's activation.
+        public bool TryUpdateOnline(ISession session)
+        {
+            var presence = _presence;
+            if (presence == null || LifetimeService.Current.ActiveItem != session)
+            {
+                return false;
+            }
+
+            presence.Update();
+            return true;
         }
 
         private async void Activate()
@@ -244,6 +274,7 @@ namespace Telegram.VirtualBuffer
             _hotkeys.SessionLockChanged += OnSessionLockChanged;
             _hotkeys.Start();
             _prism.SetLocked(_hotkeys.IsSessionLocked);
+            UpdatePresence();
 
             LifetimeService.Current.SessionsChanged += OnSessionsChanged;
             FocusManager.GotFocus += OnGotFocus;
@@ -272,6 +303,7 @@ namespace Telegram.VirtualBuffer
 
             _active = false;
             _activationEpoch++;
+            UpdatePresence();
 
             LifetimeService.Current.SessionsChanged -= OnSessionsChanged;
 
@@ -397,6 +429,7 @@ namespace Telegram.VirtualBuffer
         private void OnSessionLockChanged(bool locked)
         {
             _prism?.SetLocked(locked);
+            _presence?.Update();
         }
 
         private void EnsureSessionSubscriptions()
@@ -806,6 +839,8 @@ namespace Telegram.VirtualBuffer
             {
                 return;
             }
+
+            _presence?.Update();
 
             if (LifetimeService.Current.Shortcuts.IsRecording)
             {
