@@ -8,44 +8,37 @@ Unigram is the native Windows Telegram client: C# XAML app over TDLib, with C++/
 
 - **Markdown is not committed**, except the root `AGENTS.md` and `CLAUDE.md`. `*.md` and `/notes/` are gitignored (notes live in a separate private repo), and `.claude/hooks/git-guard.ps1` refuses commits that add any other `.md` file.
 - **The checkout is shared** between the maintainer and several Claude sessions, so the git guard blocks `git add -A/-u/.`, `git commit -a`, a bare `git commit`, `git reset --hard` and `git clean -f`. Commit by naming paths: `git commit -m "..." -- <path> <path>`. That commits the working-tree content of those paths, so a path with both staged and unstaged changes is refused.
+- **When merging from upstream** (`UnigramDev/Unigram`), keep our `AGENTS.md`, and point out anything useful that changed in theirs.
 - If `notes/architecture.md` exists, it is the hand-verified subsystem map. The SessionStart hook flags sections whose files changed since their `verified=` SHA. When a change alters what a section describes, update the section and its SHA too.
-- Commit subjects are short, imperative and plain (for example "Fix crash when the landing page is opened again", "Ring incoming calls in the app's own window on WinUI"). Say which flavour a fix targets when it only affects one.
+- Commit subjects are short, imperative and plain (for example "Fix crash when the landing page is opened again", "Ring incoming calls in the app's own window on WinUI").
 
 ## Setup
 
 1. Create `Telegram/Constants.Secret.cs` (gitignored) with `ApiId`, `ApiHash` and `AppChannel` in a `static Constants()` constructor of `partial class Constants`. See `Documentation/Build-instructions.md`.
-2. Run `powershell -ExecutionPolicy Bypass -File .\Bootstrap.ps1`. It needs CMake 4.4+, PHP and Rust/cargo on PATH. It initializes submodules, finds or clones vcpkg, patches and builds TDLib into `Libraries\tdjson\<triplet>`, and builds the forked `Microsoft.ui.xaml.dll` into `Libraries\winui\<arch>`. Useful flags: `-Arch x64,ARM64`, `-Target uwp` (skips the WinUI XAML, which takes hours), `-SkipTdlib`, `-SkipWinUI`, `-WhatIf`. Re-running it only rebuilds what changed.
+2. Run `powershell -ExecutionPolicy Bypass -File .\Bootstrap.ps1 -Target windows`. It needs CMake 4.4+, PHP and Rust/cargo on PATH. It initializes submodules, finds or clones vcpkg, patches and builds TDLib into `Libraries\tdjson\<triplet>`, and builds the forked `Microsoft.ui.xaml.dll` into `Libraries\winui\<arch>`. `-Target windows` skips the UWP dependencies. Other flags: `-SkipTdlib`, `-SkipWinUI` (the XAML build takes hours), `-WhatIf`. Re-running it only rebuilds what changed.
+   Run it again after merging or pulling: the build doesn't notice an outdated TDLib or WinUI library.
 3. vcpkg runs in manifest mode, pinned by `vcpkg.json`. Never run `vcpkg integrate install`. ffmpeg, libyuv and WebRTC are overlay ports in `Libraries\vcpkg-ports`.
 
 Requirements: Visual Studio 2026 (.NET desktop, C++ with Clang, UWP workloads), Windows SDK 10.0.26100.
 
 ## Scope: WinUI 3 only
 
-All work in this checkout targets the WinUI 3 app: `Telegram.WinUI.slnx` / `Telegram/Telegram.WinUI.csproj`. You do not need to build, run or verify the UWP or Modern flavours, or add new files to `Telegram.csproj`. Code still lives in the shared tree, so put WinUI-only behaviour in a `*.WinUI.cs` partial or behind `#if WINUI3` instead of editing the shared half.
+This fork targets the WinUI 3 app only: `Telegram.WinUI.slnx` / `Telegram/Telegram.WinUI.csproj` (NativeAOT, single-project MSIX, defines `WINUI3` and `UNPACKAGED`). It is also what upstream ships. The app stays on .NET 10: the .NET 11 runtime needs newer CPUs than some supported PCs have.
 
-## Three app flavours, one source tree
+`Telegram.slnx` (UWP) is upstream's rollback build and `Telegram.Modern.slnx` is dead. Don't build, fix or verify either, and don't add new files to `Telegram.csproj`.
 
-All three compile the same `Telegram/` sources:
+Only x64 matters: don't build, test or fix anything for Windows on ARM.
 
-| Solution | Project | Stack | Defines |
-|---|---|---|---|
-| `Telegram.slnx` (shipping) | `Telegram/Telegram.csproj` | UWP, .NET Native, legacy project format; packaged by `Telegram.Msix` | `WINDOWS_UWP`, `NETFX_CORE` |
-| `Telegram.Modern.slnx` | `Telegram/Telegram.Modern.csproj` | UWP XAML on .NET 11, CsWinRT, NativeAOT; packaged by `Telegram.Msix.Modern` | `WINDOWS_UWP` |
-| `Telegram.WinUI.slnx` | `Telegram/Telegram.WinUI.csproj` | WinUI 3 desktop process, NativeAOT, single-project MSIX | `WINUI3`, `UNPACKAGED` |
+Leave the UWP, Modern and ARM64 code and build settings in place: upstream still edits them, so every deletion becomes a merge conflict.
 
-Things that follow from this:
-
-- **`Telegram.csproj` lists every file by hand** (about 1,600 `Compile` and 550 `Page` entries). A new `.cs` or `.xaml` file must be added there too, or the shipping build breaks. The Modern and WinUI projects glob.
-- **The file fork:** a host-specific member lives in a `*.Uwp.cs` or `*.WinUI.cs` partial beside its shared half, and only one of them is compiled. `*.Win32.cs` and `Host\` (tray, passkeys, desktop-process code) belong to WinUI only. Smaller differences use `#if WINUI3`.
+- **Shared tree:** put WinUI-only behaviour in a `*.WinUI.cs` or `*.Win32.cs` partial or behind `#if WINUI3` instead of editing the shared half. `*.Uwp.cs` files are not compiled.
 - **WinUI namespaces** come from `Telegram/GlobalUsings.WinUI.cs`, which is generated by `Telegram.WinUI.Rewriter --usings`; do not edit it by hand. XAML has no `#if`, so the rewriter patches a few markup files into `obj\...\src\` before the markup compiler runs (see its Markup table).
-- **`Telegram/BannedSymbols.WinUI.txt`** bans the UWP app model in WinUI (`CoreWindow`, `Window.Current`, `CoreDispatcher`, `ApplicationView`, and so on). These APIs compile but return null or throw at runtime. RS0030 is an error; `-p:WinUIBannedApisAsErrors=false` turns it into a warning while porting.
+- **`Telegram/BannedSymbols.WinUI.txt`** bans the UWP app model (`CoreWindow`, `Window.Current`, `CoreDispatcher`, `ApplicationView`, and so on). These APIs compile but return null or throw at runtime, so RS0030 is an error.
 - WinUI only runs on the forked XAML from `Libraries\winui`. With the stock DLL no text is drawn, so the build refuses to continue without it.
 
 ## Build commands
 
-Build with Visual Studio's MSBuild, never `dotnet build`: modern UWP XAML support comes from VS's own MSBuild import hooks.
-
-For WinUI:
+Build with Visual Studio's MSBuild, never `dotnet build`.
 
 - Build the solution, not the `.csproj`. Without `$(SolutionDir)` the native projects write their `.winmd` where the app does not look.
 - Keep `-p:RestorePackagesConfig=true`. The native projects use `packages.config`, which `-restore` alone skips.
@@ -55,16 +48,8 @@ For WinUI:
 # WinUI 3 app (Debug, x64); in VS, deploy and run Telegram.WinUI.csproj
 & "$env:ProgramFiles\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\amd64\MSBuild.exe" Telegram.WinUI.slnx -restore -p:RestorePackagesConfig=true -p:Configuration=Debug -p:Platform=x64
 
-# Shipping UWP app (Debug, x64); in VS, deploy and run Telegram.Msix
-msbuild Telegram.slnx -restore -p:Configuration=Debug -p:Platform=x64
-
-# Modern flavour
-& "$env:ProgramFiles\Microsoft Visual Studio\18\Community\MSBuild\Current\Bin\amd64\MSBuild.exe" Telegram\Telegram.Modern.csproj -restore -p:Configuration=Debug -p:Platform=x64
-
-# Release bundles (signed msixbundle; NativeAOT builds take tens of minutes, mostly the ILC link)
-.\Build.ps1 -arch x64 -mode SideloadOnly    # .NET Native; runs UpdateManifest.ps1 first (bumps the version)
-.\Build.Modern.ps1 [-Platform ARM64,x64] [-Identity Original] [-Instrumented]
-.\Build.WinUI.ps1 [-Platform ARM64] [-SkipNative] [-Xaml <folder>]
+# Release bundle (signed msixbundle; the NativeAOT link takes tens of minutes)
+.\Build.WinUI.ps1 [-SkipNative] [-Xaml <folder>]
 ```
 
 The standalone unit test project `Telegram.VirtualBuffer.Tests` (not part of any `.slnx`) covers decoupled Virtual Buffer logic (buffer state and cursor management, speech routing and coalescing, and hotkey validation/conflicts):
@@ -79,7 +64,7 @@ dotnet test Telegram.VirtualBuffer.Tests\Telegram.VirtualBuffer.Tests.csproj --f
 
 ## Architecture
 
-- **TDLib is the backend.** `Libraries\tdjson\<triplet>\tdjson.dll` with `td_api.tl` beside it. `Telegram/Td/` holds the JSON client (`Client`, `ClientJson`, `TdJsonReader`). The `Telegram.Td.Api` types are generated from `td_api.tl`: Telegram.csproj uses the Roslyn `SchemaGenerator` in `Telegram.Generators`; Modern and WinUI generate the same source through `Telegram.Generators.Cli` from `TdSchema.targets` (`TdSchemaMode=MSBuild`), because CsWinRT cannot see Roslyn-generated types. A fix to schema emission applies to both paths. Hand-written extensions to schema types live in `Telegram/Td/Api/`.
+- **TDLib is the backend.** `Libraries\tdjson\<triplet>\tdjson.dll` with `td_api.tl` beside it. `Telegram/Td/` holds the JSON client (`Client`, `ClientJson`, `TdJsonReader`). The `Telegram.Td.Api` types are generated from `td_api.tl`: `TdSchema.targets` runs the `SchemaGenerator` in `Telegram.Generators` through `Telegram.Generators.Cli`, because CsWinRT cannot see Roslyn-generated types. Hand-written extensions to schema types live in `Telegram/Td/Api/`.
 - **One `SessionImpl` per account** (`Services/Session.cs`). Each session owns its `ClientService`, `SettingsService`, `EventAggregator` and a DI container. `Services/Session.Registrations.cs` lists the registrations in `[GenerateResolver]`, and `SessionResolverGenerator` turns them into the fields, constructor and `Resolve<T>` switch. To make a service or view model resolvable, add it there.
 - **`ClientService`** (`Services/ClientService*.cs`, split into partials by area) wraps TDLib. `Send` and `SendAsync` issue functions. `OnResult` receives every update, keeps the caches (chats, users, supergroups and so on) and republishes the update through the session's `IEventAggregator`. View models and controls `Subscribe<UpdateX>` to it.
 - **UI is MVVM.** `ViewModels/` (a `ViewModelBase` per page) and `Views/` (pages and popups) sit on a custom navigation layer in `Navigation/`: `BootStrapper`, `NavigationService` and `WindowContext`, each with `.Uwp`/`.WinUI` halves. `Controls/` holds custom controls; their default templates are in `Themes/Generic.xaml`.
@@ -89,10 +74,28 @@ dotnet test Telegram.VirtualBuffer.Tests\Telegram.VirtualBuffer.Tests.csproj --f
   - While "Stay online while active at PC" is on, `OnlinePresence` owns the active account's `Options.Online`, from system idle time and the Windows lock. Window activation only sets it when `TryUpdateOnline` returns false.
   - Its hotkeys are `ShortcutCommand`s, so they are rebound in the normal shortcuts settings. `GlobalHotkeyManager` registers them, and `ShortcutsService` leaves them out of in-app key handling.
   - `Core/` is compiled directly into the test project: keep it free of WinUI, TDLib and app types, and put testable logic there.
-  - `VirtualBuffer.targets` downloads Prism at build time against a pinned SHA256. A version bump needs new x64 and ARM64 hashes; `-p:TelegramPrismDir=<folder>` uses a local copy.
+  - `VirtualBuffer.targets` downloads Prism at build time against a pinned SHA256. A version bump needs a new x64 hash; `-p:TelegramPrismDir=<folder>` uses a local copy.
 - **Localization:** `Strings/en/Resources.xml` is the source of truth. `ResourcesGenerator` turns it into the `Strings` class (one property per key, read through `ILocaleService` with cloud language packs) and the English fallback. Other languages come from the Telegram translations platform; their `Resources.resw` files are not hand-edited.
 - **Native components** are C++/WinRT, exposed to C# through `.idl`/winmd: `Telegram.Native` (rendering, animations such as Lottie and video, composition, text), `Telegram.Native.Calls` (tgcalls/WebRTC), `Telegram.Native.Widgets`. `Telegram.Rust` is a vcxproj wrapper that runs cargo for the Rust libraries (for example `wallet_engine.dll` and libprisma). Third-party code is in `Libraries/`, mostly as submodules.
-- Other projects: `Telegram.Stub` (the UWP app's full-trust desktop bridge: tray icon, talks to the app over an AppService connection), `Telegram.Updater` and `Telegram.Installer` (non-Store distribution), `Tools/` (icon font, screenshots, theme defaults).
+- Other projects: `Telegram.Updater` and `Telegram.Installer` (non-Store distribution), `Tools/` (icon font, screenshots, theme defaults).
+
+## Traps
+
+These compile, and usually pass a quick test:
+
+- **TDLib thread:** results and updates arrive on one thread shared by every account, and `EventAggregator` calls subscribers on it. Marshal to the dispatcher before touching UI. Never make a synchronous TDLib call from a callback, or wait for a reply while holding a lock its update path needs: both deadlock.
+- **TDLib strings** are empty, never null: test with `string.IsNullOrEmpty`. Other fields are nullable only where `td_api.tl` says "may be null".
+- **Resolver:** a view model missing from `Instances` in `Session.Registrations.cs` resolves to null without an error.
+- **Reused pages:** navigating to the page type already shown reuses the instance, and `ChatView` is one instance re-pointed at every chat. Reset per-instance state.
+- **Recycled cells:** a new field needs every `Update*` path, and `Recycle()` must reset whatever an update sets conditionally, or stale data shows. Return early on `args.InRecycleQueue`.
+- **List changes:** a `ListView` takes one change notification per item, and `Reset` drops every container. Use `DiffObservableCollection`, and look indices up again after an `await`.
+- **Sizes:** read `ActualWidth`/`ActualHeight`. `Width`/`Height` are the requested size, usually `NaN`.
+- **`Loaded`/`Unloaded`** can arrive out of order, and `Unloaded` also fires for elements that come back. Don't keep `IsLoaded` as state or do permanent teardown there.
+- **Event handlers:** subscribe a named method, not a lambda, and pair each `+=` with a `-=`. A lambda can't be removed and leaks its subscriber.
+- **Accessible names:** set a list row's name with `AutomationProperties.SetName(args.ItemContainer, ...)` in every phase, and clear it on early returns. Give decorative children `AccessibilityView="Raw"`.
+- **Screen-reader detection:** call `AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged)` where it is needed; never cache it.
+- **Package identity:** the app also runs unpackaged, where `Package.Current` and `ApplicationData.Current` throw. Use `AppPaths`, `AppIdentity` and `SettingsStore.Local`.
+- **Popups** stack: never hide one to open another. One opened from a `ShowQueuedAsync` popup uses `ShowAsync`, or it waits for its parent to close.
 
 ## Project skills
 
@@ -161,6 +164,7 @@ Let names and types do the explaining. Default to no comment.
 ## Pull requests
 
 - Never open a PR unless asked. One request is one PR.
+- Squash our own PRs, but merge upstream syncs with a merge commit: squashing one makes git forget what was merged.
 - Body: the problem in a sentence or two, then how it was fixed.
 - Before and after images are not required. Screen-reader changes are the exception: the PR must list the keys pressed, where focus landed and what Narrator or NVDA announced, before and after.
 

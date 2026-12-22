@@ -1,0 +1,71 @@
+name: Upstream release
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency: upstream-release
+
+jobs:
+  open-pr:
+    if: github.repository == 'nibarAhmed/Unigram'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: develop
+          fetch-depth: 0
+
+      - name: Open or update the draft pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM: UnigramDev/Unigram
+          BRANCH: sync/upstream
+        run: |
+          set -euo pipefail
+
+          tag=$(gh api "repos/$UPSTREAM/releases/latest" --jq .tag_name)
+          git fetch --no-tags "https://github.com/$UPSTREAM.git" "refs/tags/$tag"
+          sha=$(git rev-parse "FETCH_HEAD^{commit}")
+
+          if git merge-base --is-ancestor "$sha" HEAD; then
+            echo "develop already contains $tag."
+            exit 0
+          fi
+
+          # Any state, so that a pull request closed on purpose is not opened again.
+          proposed=$(gh pr list --head "$BRANCH" --state all --json headRefOid --jq '.[].headRefOid')
+          if grep -qx "$sha" <<< "$proposed"; then
+            echo "$tag already has a pull request."
+            exit 0
+          fi
+
+          title="Upstream $tag"
+          base=$(git merge-base HEAD "$sha")
+          {
+            echo "**Not built or tested. Don't merge this as it is.**"
+            echo
+            echo "[Release $tag](https://github.com/$UPSTREAM/releases/tag/$tag) · [Full comparison](https://github.com/$UPSTREAM/compare/$base...$tag)"
+            echo
+            echo "$(git rev-list --count --no-merges "HEAD..$sha") new commits (the newest 400 at most are listed):"
+            echo
+            # A code block, so that issue numbers and names in the titles don't become links or mentions.
+            echo '~~~~text'
+            git log -400 --no-merges --format=%s "HEAD..$sha"
+            echo '~~~~'
+          } > "$RUNNER_TEMP/body.md"
+
+          git push --force origin "$sha:refs/heads/$BRANCH"
+
+          number=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh api --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$number" -f title="$title" -F body=@"$RUNNER_TEMP/body.md" > /dev/null
+            gh pr comment "$number" --body "Updated to $tag."
+          else
+            gh pr create --draft --base develop --head "$BRANCH" --assignee "$GITHUB_REPOSITORY_OWNER" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          fi
