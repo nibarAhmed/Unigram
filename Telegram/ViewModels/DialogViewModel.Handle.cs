@@ -1474,7 +1474,7 @@ namespace Telegram.ViewModels
 
                 if (Window.IsActive && (listeners || !muted))
                 {
-                    _notificationsService.PlaySound(sent || !listeners);
+                    _notificationsService.PlaySound(sent ? SoundEffect.Sent : SoundEffect.Received, listeners);
                 }
             }
         }

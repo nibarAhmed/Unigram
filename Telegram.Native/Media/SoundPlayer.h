@@ -9,6 +9,8 @@ namespace winrt::Telegram::Native::Media::implementation
         static void Play(hstring path, int32_t loopCount, SoundCategory category);
 
         static void StopAll();
+
+        static bool CanPlay(hstring path);
     };
 }
 

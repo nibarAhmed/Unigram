@@ -14130,4 +14130,22 @@
     <string name="VirtualBufferCallMuted">Call muted</string>
     <string name="VirtualBufferCallUnmuted">Call unmuted</string>
     <string name="VirtualBufferShortcutConflict">Could not register global shortcuts: {0}</string>
+    <string name="SoundEffects">Sound effects</string>
+    <string name="SoundEffectsMessages">Messages</string>
+    <string name="SoundEffectsCalls">Calls</string>
+    <string name="SoundEffectsMessagesInfo">Messages from other chats play their sound while the virtual buffer is on. Otherwise Windows plays its notification sound. A chat with its own notification sound keeps it.</string>
+    <string name="SoundEffectsCallsInfo">Your sounds are used for all accounts. Files can be up to 8 MB, and only the first 30 seconds are played.</string>
+    <string name="SoundEffectSent">Message sent</string>
+    <string name="SoundEffectReceived">Message received in the current chat</string>
+    <string name="SoundEffectReceivedOther">Message received in another chat</string>
+    <string name="SoundEffectIncomingCall">Incoming call</string>
+    <string name="SoundEffectRingback">Outgoing call ringing</string>
+    <string name="SoundEffectConnecting">Call connecting</string>
+    <string name="SoundEffectBusy">Line busy</string>
+    <string name="SoundEffectCallEnded">Call ended</string>
+    <string name="SoundEffectCallFailed">Call failed</string>
+    <string name="SoundEffectPlay">Preview</string>
+    <string name="SoundEffectChooseFile">Choose file...</string>
+    <string name="SoundEffectUseDefault">Use default sound</string>
+    <string name="SoundEffectInvalidFile">This file can\'t be used. Choose an MP3, WAV, OGG, Opus, FLAC, M4A or AAC file of up to 8 MB.</string>
 </resources>

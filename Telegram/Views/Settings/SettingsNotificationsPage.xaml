@@ -254,6 +254,13 @@
                     <CheckBox IsChecked="{x:Bind ViewModel.InAppPreview, Mode=TwoWay}"
                               Content="{CustomResource InAppPreview}"
                               Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <controls:SettingsButton x:Name="Sounds"
+                                             x:Load="False"
+                                             Content="{CustomResource SoundEffects}"
+                                             Click="Sounds_Click"
+                                             Glyph="&#xE99D;"
+                                             IsChevronVisible="True" />
                 </controls:HeaderedControl>
 
                 <controls:HeaderedControl Header="{CustomResource Events}">

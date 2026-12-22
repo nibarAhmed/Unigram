@@ -245,6 +245,11 @@ namespace Telegram.VirtualBuffer
             }
         }
 
+        public bool IsSelectedChat(int sessionId, long chatId)
+        {
+            return _state.IsSelectedChat(sessionId, chatId);
+        }
+
         // False when the online status of this session is left to its window's activation.
         public bool TryUpdateOnline(ISession session)
         {
@@ -1538,7 +1543,7 @@ namespace Telegram.VirtualBuffer
         private VirtualBufferComposeViewModel CreateComposeViewModel(ISession session, Chat chat, MessageTopic topic = null, long replyToMessageId = 0)
         {
             var viewModel = new VirtualBufferComposeViewModel(session, chat, topic, replyToMessageId);
-            viewModel.MessageSent += (s, args) => session.Resolve<INotificationsService>().PlaySound(true);
+            viewModel.MessageSent += (s, args) => session.Resolve<INotificationsService>().PlaySound(SoundEffect.Sent);
             viewModel.SendFailed += (s, args) => Speak(Strings.VirtualBufferMessageNotSent, isHotkeyReply: true);
             return viewModel;
         }
@@ -2158,10 +2163,7 @@ namespace Telegram.VirtualBuffer
                     // UnigramPlus reads new messages of the chat that is open in front.
                     if (GetWindowState() == VirtualBufferWindowState.Foreground
                         && WindowContext.Active.GetNavigationService() is { } navigation
-                        && navigation.Session?.Id == session.Id
-                        && navigation.GetChatFromBackStack(currentPageOnly: true) is var open
-                        && open.ChatId == chat.Id
-                        && (open.MessageTopic == null || open.MessageTopic.AreTheSame(msg.TopicId)))
+                        && NotificationsService.IsShowing(navigation, session.Id, msg))
                     {
                         return;
                     }
@@ -2174,7 +2176,15 @@ namespace Telegram.VirtualBuffer
                     var route = Speak(await FormatIncomingMessageAsync(session, chat, msg), isHotkeyReply: false);
                     if (route != SpeechRoute.Silent && !AppSettings.VirtualBufferShowToasts)
                     {
-                        session.Resolve<INotificationsService>()?.PlaySound(false);
+                        var notifications = session.Resolve<INotificationsService>();
+                        if (route == SpeechRoute.Prism && IsSelectedChat(session.Id, chat.Id))
+                        {
+                            notifications.PlaySound(SoundEffect.Received);
+                        }
+                        else
+                        {
+                            _ = notifications.PlayOtherChatSoundAsync(chat);
+                        }
                     }
                 }
                 finally
