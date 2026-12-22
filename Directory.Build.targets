@@ -17,6 +17,10 @@
     Only lz4 and zlib differ by configuration.
   -->
   <ItemDefinitionGroup Condition="'$(MSBuildProjectName)' == 'Telegram.Native'">
+    <ClCompile>
+      <!-- %(Directory) would repeat the checkout's whole path, and cl.exe fails past 260 characters. -->
+      <ObjectFileName>$(IntDir)obj\%(RelativeDir)</ObjectFileName>
+    </ClCompile>
     <Link>
       <AdditionalDependencies>avcodec.lib;avformat.lib;avutil.lib;swscale.lib;avfilter.lib;swresample.lib;libyuv.lib;ogg.lib;opus.lib;ZXing.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <AdditionalDependencies Condition="'$(Configuration)' == 'Debug'">lz4d.lib;zlibd.lib;%(AdditionalDependencies)</AdditionalDependencies>
