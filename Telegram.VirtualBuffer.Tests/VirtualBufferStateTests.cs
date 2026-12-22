@@ -108,6 +108,20 @@ namespace Telegram.VirtualBuffer.Tests
         }
 
         [Fact]
+        public void SyncOpenChat_WithoutFocusedMessage_ForgetsCursorOnlyWhenTheChatChanged()
+        {
+            var state = new VirtualBufferState();
+            state.SyncOpenChat(1, 100, 20);
+
+            state.SyncOpenChat(1, 100, 0);
+            Assert.Equal(20, state.GetCursorMessageId(100));
+
+            state.SyncOpenChat(1, 200, 0);
+            state.SyncOpenChat(1, 100, 0);
+            Assert.Equal(0, state.GetCursorMessageId(100));
+        }
+
+        [Fact]
         public void LiveAppend_DoesNotMoveCursor_AndDeletionRevalidatesToAdjacent()
         {
             var state = new VirtualBufferState();

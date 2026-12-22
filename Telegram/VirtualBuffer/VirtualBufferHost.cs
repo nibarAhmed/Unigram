@@ -110,7 +110,9 @@ namespace Telegram.VirtualBuffer
                     .Subscribe<UpdateMessageEdited>(Handle)
                     .Subscribe<UpdateMessageInteractionInfo>(Handle)
                     .Subscribe<UpdateMessageSendSucceeded>(Handle)
-                    .Subscribe<UpdateDeleteMessages>(Handle);
+                    .Subscribe<UpdateMessageSendFailed>(Handle)
+                    .Subscribe<UpdateDeleteMessages>(Handle)
+                    .Subscribe<UpdateChatLastMessage>(Handle);
             }
 
             private void Handle(UpdateNewMessage update) => _host.OnNewMessage(Session, update);
@@ -132,8 +134,10 @@ namespace Telegram.VirtualBuffer
                 message.ReplyMarkup = update.ReplyMarkup;
             });
             private void Handle(UpdateMessageInteractionInfo update) => _host.UpdateCachedMessage(Session, update.ChatId, update.MessageId, message => message.InteractionInfo = update.InteractionInfo);
-            private void Handle(UpdateMessageSendSucceeded update) => _host.OnMessageSendSucceeded(Session, update);
+            private void Handle(UpdateMessageSendSucceeded update) => _host.OnMessageSent(Session, update.Message, update.OldMessageId);
+            private void Handle(UpdateMessageSendFailed update) => _host.OnMessageSent(Session, update.Message, update.OldMessageId);
             private void Handle(UpdateDeleteMessages update) => _host.OnDeleteMessages(Session, update);
+            private void Handle(UpdateChatLastMessage update) => _host.OnChatLastMessage(Session, update);
 
             public void Dispose()
             {
@@ -299,6 +303,12 @@ namespace Telegram.VirtualBuffer
         private void OnGotFocus(object sender, FocusManagerGotFocusEventArgs e)
         {
             _notFollowedFrom = default;
+
+            // While a step is still being followed, the window is behind the buffer.
+            if (_navGate.CurrentCount > 0 && GetWindowState() != VirtualBufferWindowState.Locked)
+            {
+                SyncFromOpenWindow();
+            }
         }
 
         private void OnSessionsChanged(object sender, EventArgs e)
@@ -419,7 +429,7 @@ namespace Telegram.VirtualBuffer
                 }
 
                 _notFollowedFrom = default;
-                _state.SyncFocusedMessage(position.SessionId, position.ChatId, position.MessageId);
+                _state.SyncOpenChat(position.SessionId, position.ChatId, position.MessageId);
             }
             catch (Exception ex)
             {
@@ -513,7 +523,16 @@ namespace Telegram.VirtualBuffer
             }
 
             var position = GetWindowPosition(window);
-            _notFollowedFrom = position.ChatId == chat.Id ? default : position;
+            if (position.ChatId == chat.Id)
+            {
+                _notFollowedFrom = default;
+                _state.SyncFocusedMessage(position.SessionId, position.ChatId, position.MessageId);
+            }
+            else
+            {
+                _notFollowedFrom = position;
+            }
+
             return focused;
         }
 
@@ -1001,7 +1020,7 @@ namespace Telegram.VirtualBuffer
             }
 
             ChatMessageBuffer buffer;
-            if (edge > 0)
+            if (edge > 0 || _state.GetCursorMessageId(chatId) == 0)
             {
                 buffer = GetOrCreateBuffer(session.Id, chatId);
                 if (buffer.HasMoreNewerHistory)
@@ -1850,13 +1869,22 @@ namespace Telegram.VirtualBuffer
                 return;
             }
 
-            var navigation = await SwitchToMainAsync(session);
+            // Read first: the window getting focus moves the buffer to where the window is.
             long chatId = _state.SelectedChatId;
+            long messageId = _state.GetCursorMessageId(chatId);
+            var navigation = await SwitchToMainAsync(session);
 
             if (navigation != null && navigation.GetChatFromBackStack()?.ChatId != chatId && session.ClientService.TryGetChat(chatId, out Chat chat))
             {
                 navigation.NavigateToChat(chat, force: false, clearBackStack: true);
+                await Task.WhenAny(VisualUtilities.WaitForCompositionRenderedAsync(), Task.Delay(500));
             }
+
+            await RunSerializedNavAsync(() =>
+            {
+                _state.SyncFocusedMessage(session.Id, chatId, messageId);
+                return FollowMessageAsync(session, chatId, messageId);
+            });
         }
 
         private void HandleCycleNotificationMode()
@@ -1878,7 +1906,7 @@ namespace Telegram.VirtualBuffer
         {
             _dispatcher?.TryEnqueue(async () =>
             {
-                if (!_active || update?.Message == null)
+                if (!_active || update?.Message == null || update.Message.SchedulingState != null)
                 {
                     return;
                 }
@@ -1988,21 +2016,20 @@ namespace Telegram.VirtualBuffer
             return $"{session.ClientService.GetTitle(chat)}: {text}";
         }
 
-        private void OnMessageSendSucceeded(ISession session, UpdateMessageSendSucceeded update)
+        private void OnMessageSent(ISession session, Message msg, long oldMessageId)
         {
             _dispatcher?.TryEnqueue(() =>
             {
-                if (!_active || update?.Message == null)
+                if (!_active || msg.SchedulingState != null)
                 {
                     return;
                 }
 
-                var msg = update.Message;
-                _state.ReplaceCursorMessageId(session.Id, msg.ChatId, update.OldMessageId, msg.Id);
+                _state.ReplaceCursorMessageId(session.Id, msg.ChatId, oldMessageId, msg.Id);
 
                 if (_buffers.TryGetValue((session.Id, msg.ChatId), out var buffer))
                 {
-                    int idx = buffer.Messages.FindIndex(m => m.Id == update.OldMessageId || m.Id == msg.Id);
+                    int idx = buffer.Messages.FindIndex(m => m.Id == oldMessageId || m.Id == msg.Id);
                     if (idx >= 0)
                     {
                         buffer.Messages[idx] = msg;
@@ -2013,6 +2040,20 @@ namespace Telegram.VirtualBuffer
                     }
 
                     buffer.Messages.Sort((a, b) => a.Id.CompareTo(b.Id));
+                }
+            });
+        }
+
+        // After a long time offline, TDLib sends no other update for the messages it skipped.
+        private void OnChatLastMessage(ISession session, UpdateChatLastMessage update)
+        {
+            _dispatcher?.TryEnqueue(() =>
+            {
+                if (_buffers.TryGetValue((session.Id, update.ChatId), out var buffer)
+                    && buffer.Messages.Count > 0
+                    && update.LastMessage?.Id > buffer.Messages[^1].Id)
+                {
+                    buffer.HasMoreNewerHistory = true;
                 }
             });
         }

@@ -21,6 +21,6 @@ namespace Telegram.VirtualBuffer.Core
         NotSeen = 1 << 5,
 
         SenderName = SentName | ReceivedName,
-        Default = ReceivedName | Reactions | LinkDescription | Role | NotSeen
+        Default = SenderName | Reactions | LinkDescription | Role | NotSeen
     }
 }
