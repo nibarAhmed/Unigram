@@ -162,6 +162,9 @@ namespace Telegram.VirtualBuffer
         private WindowPosition _notFollowedFrom;
         private WindowPosition _lateOpen;
 
+        // Where the main window was when the buffer went to another chat without it.
+        private WindowPosition? _leftBehindAt;
+
         private DispatcherQueue _dispatcher;
         private GlobalHotkeyManager _hotkeys;
         private PrismSpeechEngine _prism;
@@ -341,9 +344,60 @@ namespace Telegram.VirtualBuffer
             _subscriptions.Clear();
             _buffers.Clear();
             _notFollowedFrom = default;
+            _leftBehindAt = null;
 
             _prism?.Dispose();
             _prism = null;
+        }
+
+        public void OnWindowActivated(WindowContext window, bool active)
+        {
+            if (_leftBehindAt != null && active && window == WindowContext.Main)
+            {
+                // The window only becomes WindowContext.Active after this event.
+                _dispatcher?.TryEnqueue(() => TryCatchUp());
+            }
+        }
+
+        private void NoteLeftBehind()
+        {
+            if (WindowContext.Main == null || WindowContext.Active != WindowContext.Main)
+            {
+                _leftBehindAt = GetWindowPosition(WindowContext.Main);
+            }
+        }
+
+        // True while the main window has yet to open the chat the buffer went to without it.
+        private bool TryCatchUp()
+        {
+            var window = WindowContext.Active;
+            if (_leftBehindAt is not { } left || window == null || window != WindowContext.Main)
+            {
+                return false;
+            }
+
+            // Something else, such as a notification, has opened a chat or an account since.
+            var position = GetWindowPosition(window);
+            if (GetActiveSession() is not { } session
+                || position.ChatId != left.ChatId
+                || (position.SessionId != 0 && position.SessionId != session.Id))
+            {
+                _leftBehindAt = null;
+                return false;
+            }
+
+            if (GetWindowToFollow(session) == window)
+            {
+                _leftBehindAt = null;
+                if (left.ChatId == _state.SelectedChatId)
+                {
+                    return false;
+                }
+
+                _ = RunSerializedNavAsync(() => FollowBufferAsync(session, window));
+            }
+
+            return true;
         }
 
         private void OnGotFocus(object sender, FocusManagerGotFocusEventArgs e)
@@ -505,6 +559,11 @@ namespace Telegram.VirtualBuffer
         {
             try
             {
+                if (TryCatchUp())
+                {
+                    return;
+                }
+
                 var position = GetWindowPosition(WindowContext.Active);
                 if (position.ChatId == 0 || position == _notFollowedFrom)
                 {
@@ -512,6 +571,7 @@ namespace Telegram.VirtualBuffer
                 }
 
                 _notFollowedFrom = default;
+                _leftBehindAt = null;
                 NoteFocusedDivider(WindowContext.Active, position);
                 _state.SyncOpenChat(position.SessionId, position.ChatId, position.MessageId);
             }
@@ -616,6 +676,7 @@ namespace Telegram.VirtualBuffer
             if (window == null)
             {
                 _notFollowedFrom = GetWindowPosition(WindowContext.Active);
+                NoteLeftBehind();
                 return null;
             }
 
@@ -1023,6 +1084,8 @@ namespace Telegram.VirtualBuffer
                     currentChatText = ". " + FormatChatForSpeech(clientService, chat);
                 }
             }
+
+            NoteLeftBehind();
 
             Speak($"{prefix}{accountName}, {Locale.Declension(Strings.R.Chats, chatCount)}{currentChatText}", isHotkeyReply: true);
         }
@@ -2028,6 +2091,7 @@ namespace Telegram.VirtualBuffer
         private async Task HandleShowWindowAsync()
         {
             _lateOpen = default;
+            _leftBehindAt = null;
 
             if (WindowContext.Main is { } main && Win32.GetForegroundWindow() == (IntPtr)main.Handle)
             {
@@ -2051,50 +2115,68 @@ namespace Telegram.VirtualBuffer
 
             await RunSerializedNavAsync(async () =>
             {
-                // Read first: the window getting focus moves the buffer to where the window is.
-                long chatId = _state.SelectedChatId;
-                long messageId = _state.GetCursorMessageId(chatId);
-                var navigation = await SwitchToMainAsync(session);
-                var window = WindowContext.Main;
-
-                if (navigation != null && navigation.GetChatFromBackStack()?.ChatId != chatId && session.ClientService.TryGetChat(chatId, out Chat chat))
+                if (await SwitchToMainAsync(session) != null)
                 {
-                    // A window rebuilt from the tray has no UIA listeners at first, and a chat opened
-                    // before it does focuses the composer.
-                    for (int i = 0; i < 20 && !AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged); i++)
-                    {
-                        await Task.Delay(50);
-                    }
+                    await FollowBufferAsync(session, WindowContext.Main);
+                }
+            });
+        }
 
-                    // Pressing the key again closes the window without waiting for this.
-                    if (WindowContext.Main != window)
-                    {
-                        return;
-                    }
+        private async Task FollowBufferAsync(ISession session, WindowContext window)
+        {
+            if (WindowContext.Main != window || window?.GetNavigationService() is not { } navigation)
+            {
+                return;
+            }
 
-                    long loadId = GetMessageToLoad(session.Id, chatId, messageId);
-                    navigation.NavigateToChat(chat, loadId > 0 ? loadId : null, force: false, clearBackStack: true);
+            long chatId = _state.SelectedChatId;
+            long messageId = _state.GetCursorMessageId(chatId);
+            long openChatId = navigation.GetChatFromBackStack()?.ChatId ?? 0;
 
-                    for (int i = 0; i < 20 && GetWindowPosition(window) is var position && (position.ChatId != chatId || position.MessageId == 0); i++)
-                    {
-                        await Task.Delay(50);
-                    }
-
-                    if (GetWindowPosition(window).MessageId == 0 && navigation.Frame?.Content is ChatPage { ViewModel.IsLoading: true })
-                    {
-                        _lateOpen = new WindowPosition(session.Id, chatId, 0);
-                    }
+            if (openChatId != chatId && session.ClientService.TryGetChat(chatId, out Chat chat))
+            {
+                // A window rebuilt from the tray has no UIA listeners at first, and a chat opened
+                // before it does focuses the composer.
+                for (int i = 0; i < 20 && !AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged); i++)
+                {
+                    await Task.Delay(50);
                 }
 
-                if (messageId == 0)
+                // Pressing the key again closes the window without waiting for this.
+                if (WindowContext.Main != window)
                 {
-                    SyncFromOpenWindow();
                     return;
                 }
 
-                _state.SyncFocusedMessage(session.Id, chatId, messageId);
-                await FollowMessageAsync(session, chatId, messageId);
-            });
+                long loadId = GetMessageToLoad(session.Id, chatId, messageId);
+                navigation.NavigateToChat(chat, loadId > 0 ? loadId : null, force: false, clearBackStack: true);
+
+                for (int i = 0; i < 20 && GetWindowPosition(window) is var position && (position.ChatId != chatId || position.MessageId == 0); i++)
+                {
+                    await Task.Delay(50);
+                }
+
+                if (GetWindowPosition(window).MessageId == 0 && navigation.Frame?.Content is ChatPage { ViewModel.IsLoading: true })
+                {
+                    _lateOpen = new WindowPosition(session.Id, chatId, 0);
+                }
+            }
+
+            // The window was brought up to open another chat, such as from a notification.
+            if (GetWindowPosition(window).ChatId is var shownChatId and not 0 && shownChatId != chatId && shownChatId != openChatId)
+            {
+                SyncFromOpenWindow();
+                return;
+            }
+
+            if (messageId == 0)
+            {
+                SyncFromOpenWindow();
+                return;
+            }
+
+            _state.SyncFocusedMessage(session.Id, chatId, messageId);
+            await FollowMessageAsync(session, chatId, messageId);
         }
 
         private void HandleCycleNotificationMode()
