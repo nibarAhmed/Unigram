@@ -16,6 +16,7 @@ Unigram is the native Windows Telegram client: C# XAML app over TDLib, with C++/
 
 1. Create `Telegram/Constants.Secret.cs` (gitignored) with `ApiId`, `ApiHash` and `AppChannel` in a `static Constants()` constructor of `partial class Constants`. See `Documentation/Build-instructions.md`.
 2. Run `powershell -ExecutionPolicy Bypass -File .\Bootstrap.ps1 -Target windows`. It needs CMake 4.4+, PHP and Rust/cargo on PATH. It initializes submodules, finds or clones vcpkg, patches and builds TDLib into `Libraries\tdjson\<triplet>`, and builds the forked `Microsoft.ui.xaml.dll` into `Libraries\winui\<arch>`. `-Target windows` skips the UWP dependencies. Other flags: `-SkipTdlib`, `-SkipWinUI` (the XAML build takes hours), `-WhatIf`. Re-running it only rebuilds what changed.
+   Run it again after merging or pulling: the build doesn't notice an outdated TDLib or WinUI library.
 3. vcpkg runs in manifest mode, pinned by `vcpkg.json`. Never run `vcpkg integrate install`. ffmpeg, libyuv and WebRTC are overlay ports in `Libraries\vcpkg-ports`.
 
 Requirements: Visual Studio 2026 (.NET desktop, C++ with Clang, UWP workloads), Windows SDK 10.0.26100.
@@ -163,6 +164,7 @@ Let names and types do the explaining. Default to no comment.
 ## Pull requests
 
 - Never open a PR unless asked. One request is one PR.
+- Squash our own PRs, but merge upstream syncs with a merge commit: squashing one makes git forget what was merged.
 - Body: the problem in a sentence or two, then how it was fixed.
 - Before and after images are not required. Screen-reader changes are the exception: the PR must list the keys pressed, where focus landed and what Narrator or NVDA announced, before and after.
 
