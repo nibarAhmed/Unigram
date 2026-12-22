@@ -119,8 +119,6 @@
     <Compile Remove="**\*.Win32.cs" />
     <Compile Remove="**\*.WinUI.cs" />
     <Compile Remove="Host\**" />
-    <Compile Remove="VirtualBuffer\**" />
-    <Page Remove="VirtualBuffer\**" />
   </ItemGroup>
 
   <!--
