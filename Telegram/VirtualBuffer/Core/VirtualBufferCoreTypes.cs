@@ -49,12 +49,12 @@ namespace Telegram.VirtualBuffer.Core
 
     public readonly record struct VirtualBufferNavResult<T>(VirtualBufferNavStatus Status, T Value, int Index, int Count)
     {
-        public bool IsAtEnd(int direction, bool hasMore = false)
+        public bool IsAtEnd(int edge, bool hasMore = false)
         {
             return !hasMore && Status switch
             {
                 VirtualBufferNavStatus.BoundaryTop or VirtualBufferNavStatus.BoundaryBottom => true,
-                VirtualBufferNavStatus.Moved => Index == (direction < 0 ? 0 : Count - 1),
+                VirtualBufferNavStatus.Moved => edge != 0 && Index == (edge < 0 ? 0 : Count - 1),
                 _ => false
             };
         }
