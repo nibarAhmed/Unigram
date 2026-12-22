@@ -63,12 +63,12 @@ namespace Telegram.VirtualBuffer
             return -((long)localDate.Year * 10000L + localDate.Month * 100L + localDate.Day);
         }
 
-        private static List<TimelineItem> BuildTimeline(IReadOnlyList<Message> orderedOldestFirst)
+        private static List<TimelineItem> BuildTimeline(ChatMessageBuffer buffer, long cursorId)
         {
-            var items = new List<TimelineItem>(orderedOldestFirst.Count + 8);
+            var items = new List<TimelineItem>(buffer.Messages.Count + 8);
             DateTime? currentDay = null;
 
-            foreach (var message in orderedOldestFirst)
+            foreach (var message in buffer.Messages)
             {
                 var localDate = Formatter.ToLocalTime(message.Date).Date;
                 if (currentDay != localDate)
@@ -78,6 +78,12 @@ namespace Telegram.VirtualBuffer
                 }
 
                 items.Add(new TimelineItem(message.Id, message, null));
+            }
+
+            // Like Unigram, the oldest loaded message has no date above it until the chat's start is loaded.
+            if (buffer.HasMoreOlderHistory && items.Count > 0 && items[0].Id != cursorId)
+            {
+                items.RemoveAt(0);
             }
 
             return items;
@@ -1160,7 +1166,7 @@ namespace Telegram.VirtualBuffer
                 await LoadOlderHistoryAsync(session, chatId, buffer);
             }
 
-            var timeline = BuildTimeline(buffer.Messages);
+            var timeline = BuildTimeline(buffer, _state.GetCursorMessageId(chatId));
             var ids = timeline.Select(item => item.Id).ToList();
 
             VirtualBufferNavResult<long> nav = edge switch
@@ -1174,19 +1180,9 @@ namespace Telegram.VirtualBuffer
             bool reachedOldestLoaded = edge == 0 && delta < 0 && nav.Status == VirtualBufferNavStatus.Moved && nav.Index == 0;
             if (needsOlder || (reachedOldestLoaded && buffer.HasMoreOlderHistory))
             {
-                long previousOldestMessageId = buffer.Messages.Count > 0 ? buffer.Messages[0].Id : 0;
-                long cursorBeforeLoad = _state.GetCursorMessageId(chatId);
                 bool loadedMore = await LoadOlderHistoryAsync(session, chatId, buffer);
-                timeline = BuildTimeline(buffer.Messages);
+                timeline = BuildTimeline(buffer, _state.GetCursorMessageId(chatId));
                 ids = timeline.Select(item => item.Id).ToList();
-
-                // Older messages of the divider's own day now sit between it and the message below it.
-                if (loadedMore && cursorBeforeLoad < 0 && previousOldestMessageId > 0
-                    && ids.IndexOf(previousOldestMessageId) != ids.IndexOf(cursorBeforeLoad) + 1)
-                {
-                    _state.SyncFocusedMessage(session.Id, chatId, previousOldestMessageId);
-                    needsOlder = true;
-                }
 
                 nav = needsOlder
                     ? _state.StepMessage(chatId, ids, delta, loadedMore && buffer.HasMoreOlderHistory)
@@ -1197,7 +1193,7 @@ namespace Telegram.VirtualBuffer
                 bool loadedNewer = await LoadNewerHistoryAsync(session, chatId, buffer);
                 if (loadedNewer)
                 {
-                    timeline = BuildTimeline(buffer.Messages);
+                    timeline = BuildTimeline(buffer, _state.GetCursorMessageId(chatId));
                     ids = timeline.Select(item => item.Id).ToList();
                     nav = _state.StepMessage(chatId, ids, delta, buffer.HasMoreOlderHistory);
                 }
