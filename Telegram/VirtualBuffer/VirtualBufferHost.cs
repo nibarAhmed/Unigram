@@ -37,6 +37,7 @@ using Telegram.Views;
 using Telegram.Views.Host;
 using Windows.Media.Core;
 using Windows.Media.Playback;
+using Windows.UI.Xaml.Input;
 
 namespace Telegram.VirtualBuffer
 {
@@ -484,24 +485,35 @@ namespace Telegram.VirtualBuffer
                 : null;
         }
 
-        private async Task FollowChatAsync(ISession session, Chat chat)
+        // Returns the name of what got focus, when the chat had to be opened.
+        private async Task<string> FollowChatAsync(ISession session, Chat chat)
         {
             var window = GetWindowToFollow(session);
             if (window == null)
             {
                 _notFollowedFrom = GetWindowPosition(WindowContext.Active);
-                return;
+                return null;
             }
 
+            string focused = null;
             var navigation = window.GetNavigationService();
             if (GetWindowPosition(window).ChatId != chat.Id || navigation.Frame?.Content is not ChatPage)
             {
+                var before = FocusManagerEx.TryGetFocusedElement(window.XamlRoot);
                 OpenChat(window, chat);
                 await Task.WhenAny(VisualUtilities.WaitForCompositionRenderedAsync(), Task.Delay(500));
+
+                // The message list reuses its items, so the same element can now be a message of this chat.
+                if (FocusManagerEx.TryGetFocusedElement(window.XamlRoot) is UIElement element
+                    && (TryGetFocusedMessage(element, out long focusedChatId, out _) ? focusedChatId == chat.Id : element != before))
+                {
+                    focused = FrameworkElementAutomationPeer.CreatePeerForElement(element)?.GetName();
+                }
             }
 
             var position = GetWindowPosition(window);
             _notFollowedFrom = position.ChatId == chat.Id ? default : position;
+            return focused;
         }
 
         // True when focus moved to the message, which the screen reader then reads by itself.
@@ -865,8 +877,9 @@ namespace Telegram.VirtualBuffer
             string text = FormatChatForSpeech(clientService, chat);
             string prefix = BoundaryPrefix(nav.Status);
 
-            Speak(prefix + text, isHotkeyReply: true);
-            await FollowChatAsync(session, chat);
+            // Last, because NVDA's UnigramPlus add-on silences speech when a list item gets focus.
+            string focused = await FollowChatAsync(session, chat);
+            Speak(prefix + (string.IsNullOrEmpty(focused) ? text : $"{text}. {focused}"), isHotkeyReply: true);
         }
 
         private static string BoundaryPrefix(VirtualBufferNavStatus status)
