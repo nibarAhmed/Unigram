@@ -966,7 +966,7 @@ namespace Telegram.VirtualBuffer
             var chats = await clientService.GetChatListAsync(new ChatListMain(), 0, 200);
             int chatCount = chats?.ChatIds?.Count ?? 0;
 
-            string prefix = BoundaryPrefix(nav, delta);
+            string prefix = BoundaryPrefix(nav, edge: 0);
 
             string currentChatText = string.Empty;
             if (chatCount > 0)
@@ -1018,21 +1018,21 @@ namespace Telegram.VirtualBuffer
             }
 
             string text = FormatChatForSpeech(clientService, chat);
-            string prefix = BoundaryPrefix(nav, edge != 0 ? edge : delta);
+            string prefix = BoundaryPrefix(nav, edge);
 
             // Last, because NVDA's UnigramPlus add-on silences speech when a list item gets focus.
             string focused = await FollowChatAsync(session, chat);
             Speak(prefix + (string.IsNullOrEmpty(focused) ? text : $"{text}. {focused}"), isHotkeyReply: true);
         }
 
-        private static string BoundaryPrefix<T>(VirtualBufferNavResult<T> nav, int direction, bool hasMore = false)
+        private static string BoundaryPrefix<T>(VirtualBufferNavResult<T> nav, int edge, bool hasMore = false)
         {
-            if (!nav.IsAtEnd(direction, hasMore))
+            if (!nav.IsAtEnd(edge, hasMore))
             {
                 return string.Empty;
             }
 
-            return (direction < 0 ? Strings.VirtualBufferTop : Strings.VirtualBufferBottom) + ". ";
+            return (edge < 0 || nav.Status == VirtualBufferNavStatus.BoundaryTop ? Strings.VirtualBufferTop : Strings.VirtualBufferBottom) + ". ";
         }
 
         private static string FormatChatForSpeech(IClientService clientService, Chat chat)
@@ -1213,7 +1213,7 @@ namespace Telegram.VirtualBuffer
 
             var landed = timeline[landedIndex];
             int direction = edge != 0 ? edge : delta;
-            string prefix = BoundaryPrefix(nav, direction, direction < 0 ? buffer.HasMoreOlderHistory : buffer.HasMoreNewerHistory);
+            string prefix = BoundaryPrefix(nav, edge, direction < 0 ? buffer.HasMoreOlderHistory : buffer.HasMoreNewerHistory);
 
             bool followed = await FollowMessageAsync(session, chatId, landed.Id);
 

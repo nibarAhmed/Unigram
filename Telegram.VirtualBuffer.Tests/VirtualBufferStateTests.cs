@@ -50,8 +50,9 @@ namespace Telegram.VirtualBuffer.Tests
             Assert.Equal(100, state.StepChat(chatsA, -1).Value);
             var middle = state.StepChat(chatsA, 1);
             Assert.Equal(200, middle.Value);
-            Assert.False(middle.IsAtEnd(1));
-            Assert.True(state.StepChat(chatsA, 1).IsAtEnd(1));
+            Assert.False(middle.IsAtEnd(0));
+            Assert.False(state.StepChat(chatsA, 1).IsAtEnd(0));
+            Assert.True(state.StepChat(chatsA, 1).IsAtEnd(0));
 
             var top = state.FirstChat(chatsA);
             Assert.Equal(VirtualBufferNavStatus.Moved, top.Status);
@@ -83,13 +84,12 @@ namespace Telegram.VirtualBuffer.Tests
             var initial = state.StepMessage(100, loaded, -1, hasMoreOlderHistory: true);
             Assert.Equal(VirtualBufferNavStatus.Moved, initial.Status);
             Assert.Equal(20, initial.Value);
-            Assert.False(initial.IsAtEnd(-1));
+            Assert.False(initial.IsAtEnd(0));
 
             var prev = state.StepMessage(100, loaded, -1, hasMoreOlderHistory: true);
             Assert.Equal(VirtualBufferNavStatus.Moved, prev.Status);
             Assert.Equal(10, prev.Value);
-            Assert.False(prev.IsAtEnd(-1, hasMore: true));
-            Assert.True(prev.IsAtEnd(-1));
+            Assert.False(prev.IsAtEnd(0));
 
             // At top of loaded history with more available -> requests GetChatHistory instead of speaking Top.
             var needMore = state.StepMessage(100, loaded, -1, hasMoreOlderHistory: true);
@@ -100,8 +100,8 @@ namespace Telegram.VirtualBuffer.Tests
             var atTop = state.StepMessage(100, loaded, -1, hasMoreOlderHistory: false);
             Assert.Equal(VirtualBufferNavStatus.BoundaryTop, atTop.Status);
             Assert.Equal(10, atTop.Value);
-            Assert.True(atTop.IsAtEnd(-1));
-            Assert.False(atTop.IsAtEnd(-1, hasMore: true));
+            Assert.True(atTop.IsAtEnd(0));
+            Assert.False(atTop.IsAtEnd(0, hasMore: true));
 
             // FirstMessage jumps directly to the oldest loaded message without paging the whole chat.
             var last = state.LastMessage(100, loaded);
