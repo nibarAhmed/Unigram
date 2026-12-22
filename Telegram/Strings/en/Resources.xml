@@ -14058,7 +14058,6 @@
     <string name="VirtualBufferSpeechModeLabel">Background speech mode</string>
     <string name="VirtualBufferSpeechModeAll">All messages</string>
     <string name="VirtualBufferSpeechModeMentionsRepliesPrivate">Mentions, replies and private chats</string>
-    <string name="VirtualBufferSpeakChatActionsToggle">Speak typing and recording in current chat</string>
     <string name="VirtualBufferOnlineHeader">Online status</string>
     <string name="VirtualBufferStayOnlineToggle">Stay online while active at PC</string>
     <string name="VirtualBufferStayOnlineFooter">While you use this PC, you appear online, even when Telegram is in the background. Your other devices may still notify you about messages you leave unread. When you lock the PC or stop using it for this long, you appear offline.</string>
@@ -14074,6 +14073,18 @@
     <string name="VirtualBufferChatPartDraft">Draft message</string>
     <string name="VirtualBufferChatPartLastMessage">Last message preview</string>
     <string name="VirtualBufferChatPartTime">Last message time</string>
+    <string name="VirtualBufferMessageFormatHeader">Message announcement</string>
+    <string name="VirtualBufferSenderNameLabel">Say the sender\'s name in</string>
+    <string name="VirtualBufferSenderNameNone">Do not say at all</string>
+    <string name="VirtualBufferSenderNameSent">Only in sent messages</string>
+    <string name="VirtualBufferSenderNameReceived">Only in received messages</string>
+    <string name="VirtualBufferSenderNameAll">In all messages</string>
+    <string name="VirtualBufferMessagePartReactions">Reactions</string>
+    <string name="VirtualBufferMessagePartLinks">Description of links</string>
+    <string name="VirtualBufferMessagePartRoles">Roles such as administrator and owner</string>
+    <string name="VirtualBufferMessagePartNotSeen">\"Not seen\" before the message</string>
+    <string name="VirtualBufferMessagePartReplyQuote">Quote of the original message in replies</string>
+    <string name="VirtualBufferQuotedMessage">Quoted message: {0}</string>
     <string name="VirtualBufferUnreadLabel">unread</string>
     <string name="VirtualBufferConfigureShortcuts">Configure virtual buffer shortcuts</string>
     <string name="VirtualBufferPrevAccountCommand">Previous account</string>

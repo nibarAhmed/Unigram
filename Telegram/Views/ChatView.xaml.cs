@@ -1771,7 +1771,7 @@ namespace Telegram.Views
                     return;
                 }
 
-                _focusState.Set(FocusState.Programmatic);
+                TrySetFocusState(FocusState.Programmatic, false);
             }
         }
 

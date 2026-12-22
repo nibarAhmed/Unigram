@@ -25,12 +25,6 @@
                               Checked="ShowNotificationsCheckBox_Changed"
                               Unchecked="ShowNotificationsCheckBox_Changed"
                               Style="{StaticResource SettingsCheckBoxStyle}" />
-
-                    <CheckBox x:Name="SpeakActionsCheckBox"
-                              Content="{CustomResource VirtualBufferSpeakChatActionsToggle}"
-                              Checked="SpeakActionsCheckBox_Changed"
-                              Unchecked="SpeakActionsCheckBox_Changed"
-                              Style="{StaticResource SettingsCheckBoxStyle}" />
                 </controls:HeaderedControl>
 
                 <controls:HeaderedControl Footer="{CustomResource VirtualBufferStayOnlineFooter}"
@@ -109,6 +103,44 @@
                               Content="{CustomResource VirtualBufferChatPartTime}"
                               Checked="ChatPartCheckBox_Changed"
                               Unchecked="ChatPartCheckBox_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+                </controls:HeaderedControl>
+
+                <controls:HeaderedControl Header="{CustomResource VirtualBufferMessageFormatHeader}">
+                    <ComboBox x:Name="SenderNameComboBox"
+                              Header="{CustomResource VirtualBufferSenderNameLabel}"
+                              SelectionChanged="MessagePart_Changed"
+                              HorizontalAlignment="Stretch"
+                              Margin="16,8" />
+
+                    <CheckBox x:Name="MessagePartReactionsCheckBox"
+                              Content="{CustomResource VirtualBufferMessagePartReactions}"
+                              Checked="MessagePart_Changed"
+                              Unchecked="MessagePart_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="MessagePartLinksCheckBox"
+                              Content="{CustomResource VirtualBufferMessagePartLinks}"
+                              Checked="MessagePart_Changed"
+                              Unchecked="MessagePart_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="MessagePartRolesCheckBox"
+                              Content="{CustomResource VirtualBufferMessagePartRoles}"
+                              Checked="MessagePart_Changed"
+                              Unchecked="MessagePart_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="MessagePartNotSeenCheckBox"
+                              Content="{CustomResource VirtualBufferMessagePartNotSeen}"
+                              Checked="MessagePart_Changed"
+                              Unchecked="MessagePart_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="MessagePartReplyQuoteCheckBox"
+                              Content="{CustomResource VirtualBufferMessagePartReplyQuote}"
+                              Checked="MessagePart_Changed"
+                              Unchecked="MessagePart_Changed"
                               Style="{StaticResource SettingsCheckBoxStyle}" />
                 </controls:HeaderedControl>
 

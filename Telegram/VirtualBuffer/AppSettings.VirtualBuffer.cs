@@ -64,22 +64,6 @@ namespace Telegram.Services
             }
         }
 
-        private static bool? _virtualBufferSpeakChatActions;
-        public static bool VirtualBufferSpeakChatActions
-        {
-            get => _virtualBufferSpeakChatActions ??= _local.GetValueOrDefault("VirtualBufferSpeakChatActions", false);
-            set
-            {
-                if (VirtualBufferSpeakChatActions == value)
-                {
-                    return;
-                }
-
-                _local.AddOrUpdateValue(ref _virtualBufferSpeakChatActions, "VirtualBufferSpeakChatActions", value);
-                VirtualBufferSettingsChanged?.Invoke(null, EventArgs.Empty);
-            }
-        }
-
         private static bool? _virtualBufferStayOnline;
         public static bool VirtualBufferStayOnline
         {
@@ -140,6 +124,22 @@ namespace Telegram.Services
                 }
 
                 _local.AddOrUpdateValue(ref _virtualBufferChatFormatParts, "VirtualBufferChatFormatParts", (int)value);
+                VirtualBufferSettingsChanged?.Invoke(null, EventArgs.Empty);
+            }
+        }
+
+        private static int? _virtualBufferMessageFormatParts;
+        public static MessageAnnouncementParts VirtualBufferMessageFormatParts
+        {
+            get => (MessageAnnouncementParts)(_virtualBufferMessageFormatParts ??= _local.GetValueOrDefault("VirtualBufferMessageFormatParts", (int)MessageAnnouncementParts.Default));
+            set
+            {
+                if (VirtualBufferMessageFormatParts == value)
+                {
+                    return;
+                }
+
+                _local.AddOrUpdateValue(ref _virtualBufferMessageFormatParts, "VirtualBufferMessageFormatParts", (int)value);
                 VirtualBufferSettingsChanged?.Invoke(null, EventArgs.Empty);
             }
         }

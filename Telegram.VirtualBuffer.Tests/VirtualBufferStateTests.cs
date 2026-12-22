@@ -48,16 +48,21 @@ namespace Telegram.VirtualBuffer.Tests
             state.SetActiveSession(1);
             // First step into the chat list always starts at the top (newest) chat, even on PrevChat.
             Assert.Equal(100, state.StepChat(chatsA, -1).Value);
-            Assert.Equal(200, state.StepChat(chatsA, 1).Value);
+            var middle = state.StepChat(chatsA, 1);
+            Assert.Equal(200, middle.Value);
+            Assert.False(middle.IsAtEnd(1));
+            Assert.True(state.StepChat(chatsA, 1).IsAtEnd(1));
 
             var top = state.FirstChat(chatsA);
             Assert.Equal(VirtualBufferNavStatus.Moved, top.Status);
             Assert.Equal(100, top.Value);
+            Assert.True(top.IsAtEnd(-1));
             Assert.Equal(VirtualBufferNavStatus.BoundaryTop, state.StepChat(chatsA, -1).Status);
 
             var bottom = state.LastChat(chatsA);
             Assert.Equal(VirtualBufferNavStatus.Moved, bottom.Status);
             Assert.Equal(300, bottom.Value);
+            Assert.True(bottom.IsAtEnd(1));
             Assert.Equal(VirtualBufferNavStatus.BoundaryBottom, state.StepChat(chatsA, 1).Status);
 
             state.SetActiveSession(2);
@@ -78,10 +83,13 @@ namespace Telegram.VirtualBuffer.Tests
             var initial = state.StepMessage(100, loaded, -1, hasMoreOlderHistory: true);
             Assert.Equal(VirtualBufferNavStatus.Moved, initial.Status);
             Assert.Equal(20, initial.Value);
+            Assert.False(initial.IsAtEnd(-1));
 
             var prev = state.StepMessage(100, loaded, -1, hasMoreOlderHistory: true);
             Assert.Equal(VirtualBufferNavStatus.Moved, prev.Status);
             Assert.Equal(10, prev.Value);
+            Assert.False(prev.IsAtEnd(-1, hasMore: true));
+            Assert.True(prev.IsAtEnd(-1));
 
             // At top of loaded history with more available -> requests GetChatHistory instead of speaking Top.
             var needMore = state.StepMessage(100, loaded, -1, hasMoreOlderHistory: true);
@@ -92,6 +100,8 @@ namespace Telegram.VirtualBuffer.Tests
             var atTop = state.StepMessage(100, loaded, -1, hasMoreOlderHistory: false);
             Assert.Equal(VirtualBufferNavStatus.BoundaryTop, atTop.Status);
             Assert.Equal(10, atTop.Value);
+            Assert.True(atTop.IsAtEnd(-1));
+            Assert.False(atTop.IsAtEnd(-1, hasMore: true));
 
             // FirstMessage jumps directly to the oldest loaded message without paging the whole chat.
             var last = state.LastMessage(100, loaded);
@@ -105,6 +115,20 @@ namespace Telegram.VirtualBuffer.Tests
             var firstAtTop = state.FirstMessage(100, loaded);
             Assert.Equal(VirtualBufferNavStatus.BoundaryTop, firstAtTop.Status);
             Assert.Equal(10, firstAtTop.Value);
+        }
+
+        [Fact]
+        public void SyncOpenChat_WithoutFocusedMessage_ForgetsCursorOnlyWhenTheChatChanged()
+        {
+            var state = new VirtualBufferState();
+            state.SyncOpenChat(1, 100, 20);
+
+            state.SyncOpenChat(1, 100, 0);
+            Assert.Equal(20, state.GetCursorMessageId(100));
+
+            state.SyncOpenChat(1, 200, 0);
+            state.SyncOpenChat(1, 100, 0);
+            Assert.Equal(0, state.GetCursorMessageId(100));
         }
 
         [Fact]

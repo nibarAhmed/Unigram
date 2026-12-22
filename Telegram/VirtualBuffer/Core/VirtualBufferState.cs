@@ -60,6 +60,17 @@ namespace Telegram.VirtualBuffer.Core
             }
         }
 
+        // A chat that was just opened without focusing a message starts at its newest one, as in the app.
+        public void SyncOpenChat(int sessionId, long chatId, long messageId)
+        {
+            if (messageId == 0 && (ActiveSessionId != sessionId || SelectedChatId != chatId))
+            {
+                _cursorMessageByChat.Remove((sessionId, chatId));
+            }
+
+            SyncFocusedMessage(sessionId, chatId, messageId);
+        }
+
         public VirtualBufferNavResult<int> StepAccount(IReadOnlyList<int> sessionIds, int delta)
         {
             if (sessionIds == null || sessionIds.Count < 2)

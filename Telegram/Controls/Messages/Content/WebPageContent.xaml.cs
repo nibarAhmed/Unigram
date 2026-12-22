@@ -53,6 +53,14 @@ namespace Telegram.Controls.Messages.Content
         public string GetAutomationName()
         {
             var linkPreview = GetContent(_message)?.LinkPreview;
+            var name = GetAutomationName(linkPreview);
+            return linkPreview != null && ButtonLine.Visibility == Visibility.Visible
+                ? $"{name}, {Button.Text}"
+                : name;
+        }
+
+        internal static string GetAutomationName(LinkPreview linkPreview)
+        {
             if (linkPreview == null)
             {
                 return Strings.AccDescrLinkPreview;
@@ -113,11 +121,6 @@ namespace Telegram.Controls.Messages.Content
             }
 
             builder.Insert(0, Strings.AccDescrLinkPreview);
-
-            if (ButtonLine.Visibility == Visibility.Visible)
-            {
-                builder.Prepend(Button.Text, ", ");
-            }
 
             return builder.ToString();
         }
