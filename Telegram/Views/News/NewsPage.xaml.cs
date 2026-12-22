@@ -468,6 +468,8 @@ namespace Telegram.Views.News
             }
 
             _items = null;
+
+            ShowHideSkeleton(false, false);
         }
 
         // The panel keeps the first visible row in place, which at the very top is row 0: rows
@@ -554,6 +556,9 @@ namespace Telegram.Views.News
 
                 _ended = false;
                 _wasEmpty = items.Count == 0;
+
+                // The other list may already have its rows, with none coming in over it.
+                ShowHideSkeleton(false, false);
             }
 
             var showsSearch = ViewModel.IsSearching;
@@ -585,8 +590,7 @@ namespace Telegram.Views.News
             _wasEmpty = empty;
 
             var loading = state == NewsFeedState.Loading && _items.Count == 0;
-            LoadingRing.IsActive = loading;
-            LoadingRing.Visibility = loading ? Visibility.Visible : Visibility.Collapsed;
+            ShowHideSkeleton(loading, true);
 
             var ended = state is NewsFeedState.Ended or NewsFeedState.Empty;
             if (ended && !_ended)
@@ -635,6 +639,229 @@ namespace Telegram.Views.News
                 }
             }
         }
+
+        #region Skeleton
+
+        // The first page's rows as NewsMessagePanel lays them out at the default text size. The inset
+        // is the card's border and the cell's margin.
+        private const float SkeletonInsetX = 13;
+        private const float SkeletonInsetY = 9;
+        private const float SkeletonLineHeight = 19;
+        private const float SkeletonBarHeight = 12;
+        private const float SkeletonDateWidth = 32;
+        private const float SkeletonThumbnailSize = 81;
+        private const float SkeletonMediaWidth = 352;
+        private const float SkeletonMediaHeight = 220;
+        private const int SkeletonLines = 3;
+
+        // Fixed rather than random, so that the bars stay as they are while the window is resized.
+        private static readonly float[] _skeletonTitles = { 136, 96, 168, 112, 152 };
+        private static readonly float[] _skeletonLastLines = { 0.6f, 0.35f, 0.8f, 0.5f };
+
+        private bool _skeletonShown;
+        private CompositionScopedBatch _skeletonBatch;
+
+        private void ShowHideSkeleton(bool show, bool animate)
+        {
+            if (show)
+            {
+                if (_skeletonShown)
+                {
+                    return;
+                }
+
+                _skeletonShown = true;
+                _skeletonBatch = null;
+
+                FindName(nameof(Skeleton));
+
+                var visual = ElementComposition.GetElementVisual(Skeleton);
+                visual.StopAnimation("Opacity");
+                visual.Opacity = 1;
+
+                UpdateSkeleton();
+            }
+            else if (!animate)
+            {
+                _skeletonShown = false;
+                ReleaseSkeleton();
+            }
+            else if (_skeletonShown)
+            {
+                _skeletonShown = false;
+
+                var visual = ElementComposition.GetElementVisual(Skeleton);
+                var compositor = visual.Compositor;
+
+                var batch = compositor.CreateScopedBatch(CompositionBatchTypes.Animation);
+
+                var opacity = compositor.CreateScalarKeyFrameAnimation();
+                opacity.InsertKeyFrame(0, 1);
+                opacity.InsertKeyFrame(1, 0);
+                opacity.Duration = Constants.SoftAnimation;
+
+                visual.StartAnimation("Opacity", opacity);
+
+                batch.End();
+                batch.Completed += OnSkeletonCompleted;
+
+                _skeletonBatch = batch;
+            }
+        }
+
+        private void OnSkeletonCompleted(object sender, CompositionBatchCompletedEventArgs args)
+        {
+            if (sender is CompositionScopedBatch batch)
+            {
+                batch.Completed -= OnSkeletonCompleted;
+            }
+
+            if (sender == _skeletonBatch)
+            {
+                ReleaseSkeleton();
+            }
+        }
+
+        private void ReleaseSkeleton()
+        {
+            _skeletonBatch = null;
+
+            if (Skeleton != null)
+            {
+                // Its sweep would otherwise go on for as long as the page is kept.
+                VisualUtilities.HideSkeleton(Skeleton);
+                UnloadObject(Skeleton);
+            }
+        }
+
+        private void ListContent_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            UpdateSkeleton();
+        }
+
+        private void UpdateSkeleton()
+        {
+            if (!_skeletonShown)
+            {
+                return;
+            }
+
+            // Empty until the first layout, whose size change comes back here.
+            var size = ListContent.ActualSize;
+            var width = Math.Min((float)Skeleton.MaxWidth, size.X - (float)(Skeleton.Margin.Left + Skeleton.Margin.Right));
+
+            if (width <= 0 || size.Y <= 0)
+            {
+                return;
+            }
+
+            var expanded = ViewModel.Layout == NewsLayout.Expanded;
+            var style = Resources["SkeletonRowStyle"] as Style;
+
+            var shapes = new List<CanvasGeometry>();
+            var count = 0;
+            var y = 0f;
+
+            while (y < size.Y)
+            {
+                var top = y + (float)SwitchRowSpacing / 2;
+                var height = expanded
+                    ? AddExpandedSkeleton(shapes, count, top, width)
+                    : AddCompactSkeleton(shapes, count, top, width);
+
+                if (count == Skeleton.Children.Count)
+                {
+                    Skeleton.Children.Add(new Border { Style = style });
+                }
+
+                if (Skeleton.Children[count] is Border row)
+                {
+                    row.Height = height;
+                }
+
+                y += height + (float)SwitchRowSpacing;
+                count++;
+            }
+
+            while (Skeleton.Children.Count > count)
+            {
+                Skeleton.Children.RemoveAt(Skeleton.Children.Count - 1);
+            }
+
+            VisualUtilities.SetSkeleton(Skeleton, new Vector2(width, y), shapes.ToArray());
+        }
+
+        // Both return the height of the row's card.
+        private static float AddCompactSkeleton(List<CanvasGeometry> shapes, int index, float top, float width)
+        {
+            var thumbnail = index % 3 != 1;
+            var content = width - 2 * SkeletonInsetX;
+            var text = thumbnail ? content - SkeletonThumbnailSize - 12 : content;
+
+            var x = SkeletonInsetX;
+            var y = top + SkeletonInsetY;
+
+            shapes.Add(CanvasGeometry.CreateEllipse(null, x + 10, y + 10, 10, 10));
+
+            var title = Math.Min(_skeletonTitles[index % _skeletonTitles.Length], text - 28 - 8 - SkeletonDateWidth);
+
+            AddSkeletonBar(shapes, x + 28, y, title);
+            AddSkeletonBar(shapes, x + 28 + title + 8, y, SkeletonDateWidth);
+            AddSkeletonText(shapes, index, x, y + 24, text);
+
+            if (thumbnail)
+            {
+                shapes.Add(CanvasGeometry.CreateRoundedRectangle(null, x + content - SkeletonThumbnailSize, y, SkeletonThumbnailSize, SkeletonThumbnailSize, 4, 4));
+            }
+
+            return 24 + SkeletonLines * SkeletonLineHeight + 2 * SkeletonInsetY;
+        }
+
+        private static float AddExpandedSkeleton(List<CanvasGeometry> shapes, int index, float top, float width)
+        {
+            var content = width - 2 * SkeletonInsetX - 60;
+
+            var x = SkeletonInsetX + 60;
+            var y = top + SkeletonInsetY;
+
+            shapes.Add(CanvasGeometry.CreateEllipse(null, SkeletonInsetX + 24, y + 24, 24, 24));
+
+            AddSkeletonBar(shapes, x, y, Math.Min(_skeletonTitles[index % _skeletonTitles.Length], content - 8 - SkeletonDateWidth));
+            AddSkeletonBar(shapes, x + content - SkeletonDateWidth, y, SkeletonDateWidth);
+            AddSkeletonText(shapes, index, x, y + SkeletonLineHeight + 4, content);
+
+            var height = (1 + SkeletonLines) * SkeletonLineHeight + 4;
+
+            if (index % 2 == 0)
+            {
+                shapes.Add(CanvasGeometry.CreateRoundedRectangle(null, x, y + height + 8, Math.Max(0, Math.Min(content, SkeletonMediaWidth)), SkeletonMediaHeight, 4, 4));
+                height += 8 + SkeletonMediaHeight;
+            }
+
+            return height + 2 * SkeletonInsetY;
+        }
+
+        private static void AddSkeletonText(List<CanvasGeometry> shapes, int index, float x, float y, float width)
+        {
+            for (int i = 0; i < SkeletonLines; i++)
+            {
+                var share = i == SkeletonLines - 1
+                    ? _skeletonLastLines[index % _skeletonLastLines.Length]
+                    : 1;
+
+                AddSkeletonBar(shapes, x, y + i * SkeletonLineHeight, width * share);
+            }
+        }
+
+        private static void AddSkeletonBar(List<CanvasGeometry> shapes, float x, float y, float width)
+        {
+            if (width > 0)
+            {
+                shapes.Add(CanvasGeometry.CreateRoundedRectangle(null, x, y + 4, width, SkeletonBarHeight, 4, 4));
+            }
+        }
+
+        #endregion
 
         private void ShowEmpty(string title, string subtitle, bool image, bool retry)
         {
@@ -1940,6 +2167,7 @@ namespace Telegram.Views.News
             ViewModel.ResetHeights();
             SwitchLayout(layout);
             UpdateLayoutButton();
+            UpdateSkeleton();
         }
 
         #region Pinch

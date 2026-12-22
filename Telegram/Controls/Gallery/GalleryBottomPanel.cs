@@ -16,10 +16,12 @@ namespace Telegram.Controls.Gallery
     {
         protected override Size MeasureOverride(Size availableSize)
         {
-            var element1 = Children[0];
-            var element2 = Children[1];
-            var element3 = Children[2] as FrameworkElement;
+            var shadow = Children[0];
+            var element1 = Children[1];
+            var element2 = Children[2];
+            var element3 = Children[3] as FrameworkElement;
 
+            shadow.Measure(availableSize);
             element1.Measure(availableSize);
             element2.Measure(availableSize);
 
@@ -40,10 +42,16 @@ namespace Telegram.Controls.Gallery
 
         protected override Size ArrangeOverride(Size finalSize)
         {
-            var element1 = Children[0];
-            var element2 = Children[1];
-            var element3 = Children[2] as FrameworkElement;
+            var shadow = Children[0];
+            var element1 = Children[1];
+            var element2 = Children[2];
+            var element3 = Children[3] as FrameworkElement;
 
+            shadow.Arrange(new Rect(
+                0,
+                finalSize.Height - shadow.DesiredSize.Height,
+                finalSize.Width,
+                shadow.DesiredSize.Height));
             element1.Arrange(new Rect(
                 0,
                 finalSize.Height - element1.DesiredSize.Height,

@@ -4862,6 +4862,12 @@ namespace Telegram.ViewModels
             }
             else if (button.Type is InlineQueryResultsButtonTypeWebApp webApp)
             {
+                var confirmed = await WebAppLaunchConfirmation.ConfirmAsync(ClientService, NavigationService, currentInlineBot);
+                if (!confirmed)
+                {
+                    return;
+                }
+
                 var response = await ClientService.SendAsync(new GetWebAppUrl(currentInlineBot.Id, webApp.Url, new WebAppOpenParameters(Window.ThemeParameters, Constants.WebAppHostName, new WebAppOpenModeFullSize())));
                 if (response is WebAppUrl webAppUrl)
                 {

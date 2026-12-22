@@ -17,6 +17,15 @@
                      PrimaryButtonClick="OnPrimaryButtonClick"
                      ButtonsLayout="Vertical">
 
+    <controls:ModalPopup.Resources>
+        <!--  .NET Native only keeps a property that is read by name when the name is in markup: with
+              the path set from code, the groups have no items in release builds.  -->
+        <CollectionViewSource x:Name="StickersSource"
+                              Source="{x:Bind ViewModel.Items}"
+                              ItemsPath="Stickers"
+                              IsSourceGrouped="True" />
+    </controls:ModalPopup.Resources>
+
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -28,7 +37,7 @@
                    Margin="24,0,12,12" />
 
         <GridView x:Name="ScrollingHost"
-                  ItemsSource="{x:Bind ViewModel.ItemsView}"
+                  ItemsSource="{x:Bind StickersSource.View}"
                   ItemClick="List_ItemClick"
                   IsItemClickEnabled="True"
                   SelectionMode="None"

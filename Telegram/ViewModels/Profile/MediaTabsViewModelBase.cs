@@ -138,7 +138,7 @@ namespace Telegram.ViewModels.Profile
 
         private async void OnCollectionChanged(object sender, NotifyCollectionChangedEventArgs e)
         {
-            var selectedItems = SelectedItems.Where(x => x != null).ToList();
+            var selectedItems = SelectedItems.Where(x => MediaMessage.FromItem(x) != null).ToList();
             var properties = await ClientService.GetMessagePropertiesAsync(selectedItems.Select(x => new MessageId(x)));
 
             CanDeleteSelectedMessages = properties.Count > 0 && properties.Values.All(x => x.CanBeDeletedForAllUsers || x.CanBeDeletedOnlyForSelf);
@@ -362,7 +362,7 @@ namespace Telegram.ViewModels.Profile
 
         public void DeleteSelectedMessages()
         {
-            var messages = new List<MessageWithOwner>(SelectedItems.Where(x => x != null));
+            var messages = new List<MessageWithOwner>(SelectedItems.Where(x => MediaMessage.FromItem(x) != null));
 
             var first = messages.FirstOrDefault();
             if (first == null)
@@ -401,7 +401,7 @@ namespace Telegram.ViewModels.Profile
         public void ForwardSelectedMessages()
         {
             var selectedItems = SelectedItems
-                .Where(x => x != null)
+                .Where(x => MediaMessage.FromItem(x) != null)
                 .DistinctBy(x => (x.ChatId, x.Id))
                 .ToDictionary(x => new MessageId(x));
 

@@ -2412,19 +2412,23 @@
                                 Margin="0,47,0,0"
                                 VerticalAlignment="Top" />
 
-                        <!-- Symmetric side margins: 28 clears the back button, and keeps a centred
-                             title centred. The back button and the action are the page's, not the
-                             header's: they stay outside the scrolled content. -->
-                        <TextBlock x:Name="TextPart"
-                                   FontFamily="{ThemeResource EmojiThemeFontFamily}"
-                                   FontSize="24"
-                                   FontWeight="SemiBold"
-                                   AutomationProperties.HeadingLevel="Level1"
-                                   HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                                   Padding="1,3,1,3"
-                                   Margin="52,20,52,0"
-                                   MaxWidth="1000"
-                                   VerticalAlignment="Top" />
+                        <!-- The same column as StickyHeaderChrome's, so that the title stays next to
+                             the back button when the header spans a page wider than it. -->
+                        <Grid MaxWidth="1000"
+                              Margin="24,0">
+                            <!-- Symmetric side margins: 28 clears the back button, and keeps a centred
+                                 title centred. The back button and the action are the page's, not the
+                                 header's: they stay outside the scrolled content. -->
+                            <TextBlock x:Name="TextPart"
+                                       FontFamily="{ThemeResource EmojiThemeFontFamily}"
+                                       FontSize="24"
+                                       FontWeight="SemiBold"
+                                       AutomationProperties.HeadingLevel="Level1"
+                                       HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                       Padding="1,3,1,3"
+                                       Margin="28,20,28,0"
+                                       VerticalAlignment="Top" />
+                        </Grid>
                     </Grid>
                 </ControlTemplate>
             </Setter.Value>

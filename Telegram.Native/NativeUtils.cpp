@@ -1750,6 +1750,13 @@ namespace winrt::Telegram::Native::implementation
         return InternalsRT::Core::Windowing::CoreWindowHelpers::GetDpiForCurrentThread() / 96.0f * 100.0f;
     }
 
+    void NativeUtils::ExcludeFrameFromScaleOverride(int64_t window)
+    {
+#ifdef WINUI3
+        InternalsRT::Core::Windowing::CoreWindowHelpers::ExcludeFrameFromDpiOverride(reinterpret_cast<HWND>(window));
+#endif
+    }
+
     // The CoreWindow procedure passes a message on to DefWindowProc only if XAML's subclass, which
     // runs first, did not mark it handled, and XAML removes that subclass without clearing the mark.
     // When WM_PAINT, which XAML handles, is the last message to go through it - it races the style

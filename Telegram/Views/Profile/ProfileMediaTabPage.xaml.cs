@@ -7,6 +7,7 @@
 
 using System;
 using System.Numerics;
+using Telegram.Collections;
 using Telegram.Common;
 using Telegram.Composition;
 using Telegram.Controls.Cells;
@@ -25,9 +26,12 @@ namespace Telegram.Views.Profile
 {
     public sealed partial class ProfileMediaTabPage : ProfileTabPage
     {
+        private readonly PlaceholderListHandler _placeholders;
+
         public ProfileMediaTabPage()
         {
             InitializeComponent();
+            _placeholders = new PlaceholderListHandler(ScrollingHost, UpdateContainer);
         }
 
         protected override void OnNavigatedTo(NavigatedEventArgs e)
@@ -45,6 +49,23 @@ namespace Telegram.Views.Profile
             }
         }
 
+        private void UpdateContainer(SelectorItem container, object item)
+        {
+            if (ViewModel == null || container.ContentTemplateRoot is not SharedMediaCell cell)
+            {
+                return;
+            }
+
+            if (MediaMessage.FromItem(item) is MessageWithOwner message)
+            {
+                cell.UpdateMessage(message, true, true);
+            }
+            else
+            {
+                cell.Hide();
+            }
+        }
+
         private void OnContainerContentChanging(ListViewBase sender, ContainerContentChangingEventArgs args)
         {
             try
@@ -53,16 +74,9 @@ namespace Telegram.Views.Profile
                 {
                     return;
                 }
-                else if (args.ItemContainer.ContentTemplateRoot is SharedMediaCell cell)
+                else if (args.ItemContainer.ContentTemplateRoot is SharedMediaCell)
                 {
-                    if (args.Item is MessageWithOwner message)
-                    {
-                        cell.UpdateMessage(message, true, true);
-                    }
-                    else
-                    {
-                        cell.Hide();
-                    }
+                    UpdateContainer(args.ItemContainer, args.Item);
 
                     args.Handled = true;
                 }
@@ -75,7 +89,7 @@ namespace Telegram.Views.Profile
 
         private async void OnItemClick(object sender, ItemClickEventArgs e)
         {
-            if (e.ClickedItem is MessageWithOwner message)
+            if (MediaMessage.FromItem(e.ClickedItem) is MessageWithOwner message)
             {
                 var response = await ViewModel.ClientService.SendAsync(new GetMessageProperties(message.ChatId, message.Id));
                 if (response is not MessageProperties properties || ViewModel == null)

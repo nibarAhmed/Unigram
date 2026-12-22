@@ -3,6 +3,7 @@
                         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
                         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                        xmlns:common="using:Telegram.Common"
                         xmlns:controls="using:Telegram.Controls"
                         xmlns:local="using:Telegram.Controls.Gallery"
                         xmlns:messages="using:Telegram.Controls.Messages"
@@ -86,6 +87,20 @@
         <local:GalleryBottomPanel x:Name="BottomPanel"
                                   GotFocus="Transport_GotFocus"
                                   LostFocus="Transport_LostFocus">
+            <Rectangle x:Name="BottomShadow"
+                       Height="48"
+                       IsHitTestVisible="False">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0"
+                                         EndPoint="0,1">
+                        <common:Scrim.Gradient>
+                            <common:CubicBezierGradient TopColor="#00000000"
+                                                        BottomColor="#AA000000" />
+                        </common:Scrim.Gradient>
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+
             <Border x:Name="Details"
                     Height="{ThemeResource TelegramToolBarHeight}"
                     Grid.Row="2">

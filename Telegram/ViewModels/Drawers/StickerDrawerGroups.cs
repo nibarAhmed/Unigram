@@ -162,7 +162,12 @@ namespace Telegram.ViewModels.Drawers
 
                 if (set.Stickers.Count == Count)
                 {
-                    NotifyItemsChanged();
+                    for (int i = 0; i < set.Stickers.Count; i++)
+                    {
+                        GetCachedItem(i)?.Update(set.Stickers[i]);
+                    }
+
+                    NotifyItemsLoaded();
                 }
                 else
                 {

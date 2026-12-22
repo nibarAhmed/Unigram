@@ -123,6 +123,8 @@ namespace Telegram.Common
             // faces don't cover - an emoji inside a code span - still renders.
             _monospaceFontFamily = new FontFamily("Cascadia Mono, Consolas" + comma + XamlAutoFontFamily);
 
+            _serifFontFamily = new FontFamily("Times New Roman" + comma + XamlAutoFontFamily);
+
             // Text input only (TextBox and the message editor), and there the emoji font can't
             // come first: the editor resolves the font once per run and it breaks runs at every
             // space, so resolving each one against a packaged font file costs about a millisecond
@@ -159,6 +161,10 @@ namespace Telegram.Common
         [ThreadStatic]
         private static FontFamily _monospaceFontFamily;
         public static FontFamily MonospaceFontFamily => _monospaceFontFamily;
+
+        [ThreadStatic]
+        private static FontFamily _serifFontFamily;
+        public static FontFamily SerifFontFamily => _serifFontFamily;
 
         private bool _legacyScrollBars;
         private ResourceDictionary _scrollBars;

@@ -1904,6 +1904,12 @@ namespace Telegram.ViewModels
                     return;
                 }
 
+                var confirmed = await WebAppLaunchConfirmation.ConfirmAsync(ClientService, NavigationService, botUser);
+                if (!confirmed)
+                {
+                    return;
+                }
+
                 var response = await ClientService.SendAsync(new OpenWebApp(chat.Id, botUser.Id, webApp.Url, OutgoingTopicId, null, new WebAppOpenParameters(Window.ThemeParameters, Constants.WebAppHostName, new WebAppOpenModeFullSize())));
                 if (response is WebAppInfo webAppInfo)
                 {
@@ -2068,6 +2074,12 @@ namespace Telegram.ViewModels
             {
                 if (ClientService.TryGetUser(message.SenderId, out Td.Api.User botUser))
                 {
+                    var confirmed = await WebAppLaunchConfirmation.ConfirmAsync(ClientService, NavigationService, botUser);
+                    if (!confirmed)
+                    {
+                        return;
+                    }
+
                     var response = await ClientService.SendAsync(new GetWebAppUrl(botUser.Id, webApp.Url, new WebAppOpenParameters(Window.ThemeParameters, Constants.WebAppHostName, new WebAppOpenModeFullSize())));
                     if (response is WebAppUrl webAppUrl)
                     {
@@ -2103,10 +2115,16 @@ namespace Telegram.ViewModels
             var info = await ClientService.SendAsync(new GetInternalLinkType(url));
             if (info is InternalLinkTypeWebApp webApp)
             {
-                MessageHelper.NavigateToWebApp(ClientService, NavigationService, webApp.BotUsername, webApp.StartParameter, webApp.WebAppShortName, webApp.Mode, new OpenUrlSourceChat(chat.Id, null));
+                MessageHelper.NavigateToWebApp(ClientService, NavigationService, webApp.BotUsername, webApp.StartParameter, webApp.WebAppShortName, webApp.Mode, new OpenUrlSourceChat(chat.Id, null), WebAppLaunchOrigin.MenuButton);
             }
             else
             {
+                var confirmed = await WebAppLaunchConfirmation.ConfirmAsync(ClientService, NavigationService, botUser);
+                if (!confirmed)
+                {
+                    return;
+                }
+
                 var response = await ClientService.SendAsync(new OpenWebApp(chat.Id, botUser.Id, url, OutgoingTopicId, null, new WebAppOpenParameters(Window.ThemeParameters, Constants.WebAppHostName, new WebAppOpenModeFullSize())));
                 if (response is WebAppInfo webAppInfo)
                 {

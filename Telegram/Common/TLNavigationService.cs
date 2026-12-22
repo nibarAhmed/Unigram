@@ -177,9 +177,11 @@ namespace Telegram.Common
             }
             else
             {
-                if (Uri.TryCreate(fallbackUrl ?? url, UriKind.Absolute, out Uri uri))
+                // The fallback is whatever the link's url parameter says, with any scheme, and the
+                // link that carried it looked like one to Telegram.
+                if (Uri.TryCreate(fallbackUrl ?? url, UriKind.Absolute, out Uri uri) && MessageHelper.IsWebUrl(uri))
                 {
-                    await Windows.System.Launcher.LaunchUriAsync(uri);
+                    MessageHelper.OpenUrl(null, this, uri.AbsoluteUri, untrust: fallbackUrl != null);
                 }
             }
         }

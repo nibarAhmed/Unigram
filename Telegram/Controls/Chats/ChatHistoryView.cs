@@ -366,11 +366,20 @@ namespace Telegram.Controls.Chats
         internal static int GetShiftDirection(ItemsStackPanel panel, int index, SelectorItem selector, ScrollViewer scroll)
         {
             var direction = panel.ItemsUpdatingScrollMode == ItemsUpdatingScrollMode.KeepItemsInView ? -1 : 1;
-            var edge = (index == panel.LastVisibleIndex && direction == 1) || (index == panel.FirstVisibleIndex && direction == -1);
 
-            if (edge && !scroll.ViewportContains(selector))
+            if (direction == 1 && index == panel.LastVisibleIndex)
             {
-                direction *= -1;
+                // Only a row hanging off the bottom grows downwards: one too tall for the viewport has its top
+                // cut off, but at the end of the list its bottom stays in place like any other.
+                var bottom = Math.Truncate(selector.ActualOffset.Y - scroll.VerticalOffset + selector.ActualSize.Y);
+                if (bottom > Math.Truncate(scroll.ActualSize.Y))
+                {
+                    return -1;
+                }
+            }
+            else if (direction == -1 && index == panel.FirstVisibleIndex && !scroll.ViewportContains(selector))
+            {
+                return 1;
             }
 
             return direction;

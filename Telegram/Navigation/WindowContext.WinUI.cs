@@ -119,6 +119,9 @@ namespace Telegram.Navigation
             // hands the rest of the window to the content.
             _window.ExtendsContentIntoTitleBar = true;
 
+            // After the line above: the subclass must wrap whatever the framework hooks for it.
+            NativeUtils.ExcludeFrameFromScaleOverride(_handle.ToInt64());
+
             // NightModeService only recolours the caption buttons on a theme change.
             UpdateTitleBar();
 

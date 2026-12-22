@@ -218,9 +218,10 @@ namespace Telegram.Views.Tabbed
 
         private async void OnNewWindowRequested(CoreWebView2 sender, CoreWebView2NewWindowRequestedEventArgs args)
         {
-            if (Uri.TryCreate(args.Uri, UriKind.Absolute, out Uri navigation))
+            args.Handled = true;
+
+            if (args.IsUserInitiated && Uri.TryCreate(args.Uri, UriKind.Absolute, out Uri navigation) && MessageHelper.IsWebUrl(navigation))
             {
-                args.Handled = true;
                 await Launcher.LaunchUriAsync(navigation);
             }
         }

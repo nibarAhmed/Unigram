@@ -11,6 +11,11 @@
 
 #include "winrt/Windows.Graphics.Display.h"
 
+#ifdef WINUI3
+#include <CommCtrl.h>
+#pragma comment(lib, "comctl32.lib")
+#endif
+
 using namespace Microsoft::WRL;
 using namespace InternalsRT::Core::Windowing;
 
@@ -65,6 +70,32 @@ namespace
 		EnumChildWindows(hwnd, NotifySiteBridge, 0);
 		return TRUE;
 	}
+
+	// Windows pushes a maximized window's frame off the monitor by its thickness at the monitor's
+	// DPI, and the framework takes the frame back out of the client area at GetDpiForWindow's. At a
+	// larger overridden DPI the client then starts below the top of the monitor, and the frame shows
+	// there as a light line; at a smaller one the top of the content is off screen.
+	LRESULT CALLBACK FrameSubclassProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR id, DWORD_PTR)
+	{
+		if (message == WM_NCCALCSIZE && wParam && CoreWindowHelpersClassics::OverrideDpiForCurrentThread && IsZoomed(hwnd))
+		{
+			CoreWindowHelpersClassics::OverrideDpiForCurrentThread = false;
+			const auto result = DefSubclassProc(hwnd, message, wParam, lParam);
+			CoreWindowHelpersClassics::OverrideDpiForCurrentThread = true;
+
+			return result;
+		}
+
+		if (message == WM_NCDESTROY)
+			RemoveWindowSubclass(hwnd, FrameSubclassProc, id);
+
+		return DefSubclassProc(hwnd, message, wParam, lParam);
+	}
+}
+
+void CoreWindowHelpers::ExcludeFrameFromDpiOverride(HWND window)
+{
+	SetWindowSubclass(window, FrameSubclassProc, 0, 0);
 }
 #endif
 

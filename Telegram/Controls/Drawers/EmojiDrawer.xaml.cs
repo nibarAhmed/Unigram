@@ -84,6 +84,7 @@ namespace Telegram.Controls.Drawers
         private MenuFlyout _skinFlyout;
 
         private readonly AnimatedListHandler _handler;
+        private readonly PlaceholderListHandler _placeholders;
         private readonly ZoomableListHandler _zoomer;
 
         private readonly AnimatedListHandler _toolbarHandler;
@@ -106,6 +107,8 @@ namespace Telegram.Controls.Drawers
 
             _handler = new AnimatedListHandler(List, AnimatedListType.Emoji);
             _toolbarHandler = new AnimatedListHandler(Toolbar2, AnimatedListType.Emoji);
+
+            _placeholders = new PlaceholderListHandler(List, OnItemLoaded);
 
             _zoomer = new ZoomableListHandler(List);
             _zoomer.Opening += Zoomer_Opening;
@@ -722,21 +725,9 @@ namespace Telegram.Controls.Drawers
                 {
                     textBlock.Text = $"+{more.TotalCount}";
                 }
-                else if (args.ItemContainer.ContentTemplateRoot is AnimatedImage animation)
+                else if (args.ItemContainer.ContentTemplateRoot is AnimatedImage)
                 {
-                    if (sticker?.StickerValue != null)
-                    {
-#if WINUI3
-                        animation.AtlasGroup = AtlasGroup.Stickers;
-#endif
-                        animation.Source = new DelayedFileSource(ViewModel.ClientService, sticker);
-                    }
-                    else
-                    {
-                        // A placeholder: its set reports the stickers through the view once it
-                        // loads, and the container is prepared again.
-                        animation.Source = null;
-                    }
+                    UpdateContainer(args.ItemContainer, sticker);
 
                     if (false && _mode == EmojiDrawerMode.Reactions && args.ItemIndex > 5 && args.ItemIndex < 8 * 6)
                     {
@@ -778,6 +769,32 @@ namespace Telegram.Controls.Drawers
                 }
 
                 args.Handled = true;
+            }
+        }
+
+        private void OnItemLoaded(SelectorItem container, object item)
+        {
+            UpdateContainer(container, item);
+            _handler.ThrottleVisibleItems();
+        }
+
+        private void UpdateContainer(SelectorItem container, object item)
+        {
+            if (container.ContentTemplateRoot is not AnimatedImage animation)
+            {
+                return;
+            }
+
+            if (item is StickerViewModel { StickerValue: not null } sticker && ViewModel != null)
+            {
+#if WINUI3
+                animation.AtlasGroup = AtlasGroup.Stickers;
+#endif
+                animation.Source = new DelayedFileSource(ViewModel.ClientService, sticker);
+            }
+            else
+            {
+                animation.Source = null;
             }
         }
 

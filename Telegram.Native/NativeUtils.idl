@@ -115,6 +115,10 @@ namespace Telegram.Native
         static void ResetScaleForCurrentView();
         static Int32 GetScaleForCurrentView();
 
+        // Keeps the window's frame at the monitor's scale while its content takes the override.
+        // Desktop windows only; it does nothing on a CoreWindow.
+        static void ExcludeFrameFromScaleOverride(Int64 window);
+
         // On the window's thread, right before Window.Close of a secondary view. Without it a view
         // can fail to uninitialize and its thread, and everything the view owns, is never released.
         static void PrepareCoreWindowClose(Windows.UI.Core.CoreWindow window);

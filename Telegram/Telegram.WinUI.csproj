@@ -136,7 +136,7 @@
   -->
   <PropertyGroup>
     <WinUISourceDir>$(BaseIntermediateOutputPath)src\</WinUISourceDir>
-    <WinUIRewriter>$(MSBuildThisFileDirectory)..\Telegram.WinUI.Rewriter\bin\$(Configuration)\net11.0\Telegram.WinUI.Rewriter.dll</WinUIRewriter>
+    <WinUIRewriter>$(MSBuildThisFileDirectory)..\Telegram.WinUI.Rewriter\bin\$(Configuration)\net10.0\Telegram.WinUI.Rewriter.dll</WinUIRewriter>
   </PropertyGroup>
 
   <!-- Before MarkupCompilePass1, which reads the patched files. The output directory is trimmed of

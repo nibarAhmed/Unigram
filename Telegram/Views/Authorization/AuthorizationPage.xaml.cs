@@ -113,6 +113,8 @@ namespace Telegram.Views.Authorization
 
         private async void Switch1_Click(object sender, RoutedEventArgs e)
         {
+            Logger.Info();
+
             _waiting = false;
             TokenPanel.Visibility = Visibility.Visible;
             PhonePanel.Visibility = Visibility.Visible;
@@ -193,6 +195,8 @@ namespace Telegram.Views.Authorization
 
         private async void Switch2_Click(object sender, RoutedEventArgs e)
         {
+            Logger.Info();
+
             ViewModel.Switch();
 
             _waiting = true;
@@ -275,6 +279,8 @@ namespace Telegram.Views.Authorization
 
         public void UpdateQrCodeMode(QrCodeMode mode)
         {
+            Logger.Info($"{mode}, waiting: {_waiting}");
+
             if (mode is QrCodeMode.Loading or QrCodeMode.Primary)
             {
                 if (_waiting)

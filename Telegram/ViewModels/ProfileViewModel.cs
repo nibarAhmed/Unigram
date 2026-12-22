@@ -339,18 +339,24 @@ namespace Telegram.ViewModels
                     tabs.Add(new ProfileTabItem(new ProfileTabPosts(), ChatStoriesType.Pinned, PinnedStoriesTab.Items, Strings.R.ProfileStoriesCount));
                 }
 
-                if (ForumTopic == null && cached?.GiftCount > 0)
-                {
-                    tabs.Add(new ProfileTabItem(new ProfileTabGifts(), null, cached.GiftCount, Strings.R.ProfileGiftsCount));
-                }
+                var giftsTab = ForumTopic == null && cached?.GiftCount > 0
+                    ? new ProfileTabItem(new ProfileTabGifts(), null, cached.GiftCount, Strings.R.ProfileGiftsCount)
+                    : null;
 
                 if (typeSupergroup.IsChannel)
                 {
                     AddPendingTab(LoadSimilarChannelsTabAsync(chat.Id), int.MaxValue);
-                    await UpdateSharedCountAsync(chat, tabs, mainTab);
+
+                    // Placed inside rather than added after, since the tabs still counting take their order there.
+                    await UpdateSharedCountAsync(chat, tabs, mainTab, giftsTab);
                 }
                 else
                 {
+                    if (giftsTab != null)
+                    {
+                        tabs.Add(giftsTab);
+                    }
+
                     if (ForumTopic == null)
                     {
                         if (supergroup.HasForumTabs)
@@ -1627,7 +1633,7 @@ namespace Telegram.ViewModels
                 return;
             }
 
-            MessageHelper.NavigateToMainWebApp(ClientService, NavigationService, user, string.Empty, new WebAppOpenModeFullSize());
+            MessageHelper.NavigateToMainWebApp(ClientService, NavigationService, user, string.Empty, new WebAppOpenModeFullSize(), origin: WebAppLaunchOrigin.Profile);
         }
 
         public async void DeleteReaction()

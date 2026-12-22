@@ -1166,8 +1166,8 @@ namespace Telegram.Controls.Chats
                 _scrimBrush.HorizontalAlignmentRatio = 0.5f;
                 _scrimBrush.VerticalAlignmentRatio = 0.5f;
 
-                // Under the copy for good: a photo with transparency is drawn opaque, over black, and
-                // the presenter's dimming is the photo's opacity over it.
+                // Shown only while the presenter is dimmed, when ChatBackgroundControl paints black
+                // behind it: the dimming is the photo's opacity over this.
                 _scrimDim = compositor.CreateSpriteVisual();
                 _scrimDim.Brush = compositor.CreateColorBrush(Colors.Black);
                 _scrimDim.RelativeSizeAdjustment = Vector2.One;
@@ -1227,6 +1227,7 @@ namespace Telegram.Controls.Chats
             if (_scrimHost != null)
             {
                 _scrimPhoto.Opacity = (float)Opacity;
+                _scrimDim.IsVisible = Opacity < 1;
             }
         }
 
@@ -1336,9 +1337,18 @@ namespace Telegram.Controls.Chats
 
             try
             {
+                // A BMP keeps alpha only with the V5 header, and only from straight pixels: otherwise
+                // a transparent pixel is written as opaque black.
+                using var straight = SoftwareBitmap.Convert(bitmap, BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight);
+
+                var options = new BitmapPropertySet
+                {
+                    { "EnableV5Header32bppBGRA", new BitmapTypedValue(true, Windows.Foundation.PropertyType.Boolean) }
+                };
+
                 // Uncompressed: it is decoded once, straight away, and never stored.
-                var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.BmpEncoderId, stream);
-                encoder.SetSoftwareBitmap(bitmap);
+                var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.BmpEncoderId, stream, options);
+                encoder.SetSoftwareBitmap(straight);
 
                 await encoder.FlushAsync();
 

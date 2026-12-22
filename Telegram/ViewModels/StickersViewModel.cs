@@ -16,8 +16,6 @@ using Telegram.Navigation.Services;
 using Telegram.Services;
 using Telegram.Streams;
 using Telegram.Td.Api;
-using Windows.UI.Xaml;
-using Windows.UI.Xaml.Data;
 using Windows.UI.Xaml.Navigation;
 
 namespace Telegram.ViewModels
@@ -28,12 +26,6 @@ namespace Telegram.ViewModels
             : base(clientService, settingsService, aggregator)
         {
             Items = new RangeObservableCollection<Drawers.StickerSetViewModel>();
-            ItemsSource = new CollectionViewSource
-            {
-                Source = Items,
-                IsSourceGrouped = true,
-                ItemsPath = new PropertyPath("Stickers")
-            };
         }
 
         protected override async Task OnNavigatedToAsync(object parameter, NavigationMode mode, NavigationState state)
@@ -91,8 +83,6 @@ namespace Telegram.ViewModels
                     RaisePropertyChanged("STICKERSET_INVALID");
                 }
             }
-
-            RaisePropertyChanged(nameof(ItemsView));
         }
 
         private async void UpdateStickerSets(object responses)
@@ -198,9 +188,6 @@ namespace Telegram.ViewModels
         }
 
         public RangeObservableCollection<Drawers.StickerSetViewModel> Items { get; private set; }
-        public CollectionViewSource ItemsSource { get; }
-
-        public object ItemsView => Items.Count == 1 ? Items[0] : ItemsSource.View;
 
         public void Execute()
         {

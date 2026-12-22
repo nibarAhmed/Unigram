@@ -12,6 +12,7 @@ using System.Linq;
 using System.Runtime.InteropServices.WindowsRuntime;
 using System.Threading;
 using System.Threading.Tasks;
+using Telegram.Common;
 using Telegram.Services;
 using Telegram.Td.Api;
 using Telegram.ViewModels;
@@ -31,6 +32,44 @@ namespace Telegram.Collections
 
 
     /// <summary>
+    /// A message <see cref="MediaDataSource"/> hands out before it has loaded, and fills once it has.
+    /// </summary>
+    public sealed partial class MediaMessage : MessageWithOwner
+    {
+        public MediaMessage(IClientService clientService)
+            : base(clientService)
+        {
+        }
+
+        public bool IsLoaded { get; private set; }
+
+        public void Load(Message message)
+        {
+            Initialize(message);
+            IsLoaded = true;
+        }
+
+        /// <summary>
+        /// The message a list item stands for, or null while it has not loaded.
+        /// </summary>
+        public static MessageWithOwner FromItem(object item)
+        {
+            return item is MediaMessage { IsLoaded: false } ? null : item as MessageWithOwner;
+        }
+
+        // The ones that have not loaded share the same empty ids.
+        public override bool Equals(object obj)
+        {
+            return IsLoaded ? base.Equals(obj) : ReferenceEquals(this, obj);
+        }
+
+        public override int GetHashCode()
+        {
+            return base.GetHashCode();
+        }
+    }
+
+    /// <summary>
     /// A virtualized list of the messages in a chat that match a filter, continuing into the
     /// basic group the chat was upgraded from.
     /// </summary>
@@ -38,7 +77,7 @@ namespace Telegram.Collections
     /// Each chat owns a contiguous run of indexes, a segment, the newest chat first. Message ids
     /// only order messages within one chat, so nothing here compares them across segments.
     /// </remarks>
-    public partial class MediaDataSource : INotifyCollectionChanged, System.Collections.IList, IItemsRangeInfo, ISupportIncrementalLoading
+    public partial class MediaDataSource : INotifyCollectionChanged, System.Collections.IList, IItemsRangeInfo, ISupportIncrementalLoading, IPlaceholderSource
     {
         private sealed class Segment
         {
@@ -95,9 +134,15 @@ namespace Telegram.Collections
         private ItemCacheManager<MessageWithOwner> _itemCache;
         private bool _disposed;
 
+        // What the list was given for the messages the cache does not hold, by index. Kept apart
+        // from the cache, which would otherwise count them as loaded.
+        private readonly Dictionary<int, MediaMessage> _placeholders = new();
+
         private readonly SemaphoreSlim _gettingPositions = new(1);
 
         public event NotifyCollectionChangedEventHandler CollectionChanged;
+
+        public event Action<int> ItemLoaded;
 
         public MediaDataSource(IClientService clientService, long chatId, long savedMessagesTopicId, SearchMessagesFilter filter, long upgradedFromChatId = 0)
         {
@@ -152,6 +197,7 @@ namespace Telegram.Collections
             StopItemCache();
 
             _itemCache = CreateItemCache();
+            _placeholders.Clear();
 
             var handler = CollectionChanged;
             handler?.Invoke(this, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
@@ -477,15 +523,49 @@ namespace Telegram.Collections
 
         public int IndexOf(object value)
         {
-            return (value != null && _itemCache != null) ? _itemCache.IndexOf((MessageWithOwner)value) : -1;
+            if (value is not MessageWithOwner message || _itemCache == null)
+            {
+                return -1;
+            }
+
+            if (message is MediaMessage { IsLoaded: false })
+            {
+                foreach (var placeholder in _placeholders)
+                {
+                    if (placeholder.Value == message)
+                    {
+                        return placeholder.Key;
+                    }
+                }
+
+                return -1;
+            }
+
+            return _itemCache.IndexOf(message);
         }
 
         public object this[int index]
         {
             get
             {
-                // The cache will return null if it doesn't have the item. Once the item is fetched it will fire a changed event so that we can inform the list control
-                return _itemCache?[index];
+                if (_itemCache == null)
+                {
+                    return null;
+                }
+
+                var item = _itemCache[index];
+                if (item != null)
+                {
+                    return item;
+                }
+
+                if (!_placeholders.TryGetValue(index, out var placeholder))
+                {
+                    placeholder = new MediaMessage(_clientService);
+                    _placeholders.Add(index, placeholder);
+                }
+
+                return placeholder;
             }
             set
             {
@@ -580,7 +660,7 @@ namespace Telegram.Collections
                 }
 
                 var first = -1;
-                var messages = new List<MessageWithOwner>(found.Count);
+                var messages = new List<Message>(found.Count);
 
                 for (int i = 0; i < found.Count; i++)
                 {
@@ -614,7 +694,7 @@ namespace Telegram.Collections
                         messages.Add(null);
                     }
 
-                    messages.Add(new MessageWithOwner(_clientService, found[i]));
+                    messages.Add(found[i]);
                 }
 
                 // Widened to the whole batch, so the cells the search did not reach get an answer
@@ -629,7 +709,7 @@ namespace Telegram.Collections
 
                 if (first > batchFirst)
                 {
-                    messages.InsertRange(0, new MessageWithOwner[first - batchFirst]);
+                    messages.InsertRange(0, new Message[first - batchFirst]);
                     first = batchFirst;
                 }
 
@@ -669,7 +749,7 @@ namespace Telegram.Collections
                         {
                             if (message != null && Matches(_filter, message) && segment.Indexes.TryGetValue(message.Id, out int exact) && exact >= first && exact < first + messages.Count && messages[exact - first] == null)
                             {
-                                messages[exact - first] = new MessageWithOwner(_clientService, message);
+                                messages[exact - first] = message;
                             }
                         }
                     }
@@ -689,13 +769,25 @@ namespace Telegram.Collections
                     trail--;
                 }
 
-                if (lead > 0 || trail < messages.Count)
+                // The placeholders of a cancelled request may belong to the next filter.
+                if (ct.IsCancellationRequested)
                 {
-                    messages = messages.GetRange(lead, trail - lead);
-                    first += lead;
+                    return null;
                 }
 
-                return new ItemCacheRange<MessageWithOwner>(segment.Offset + first, messages.Count, messages);
+                first += segment.Offset + lead;
+
+                var items = new MessageWithOwner[trail - lead];
+
+                for (int i = 0; i < items.Length; i++)
+                {
+                    if (messages[lead + i] is Message message)
+                    {
+                        items[i] = CreateItem(first + i, message);
+                    }
+                }
+
+                return new ItemCacheRange<MessageWithOwner>(first, items.Length, items);
             }
             else if (response is Error error)
             {
@@ -703,6 +795,17 @@ namespace Telegram.Collections
             }
 
             return new ItemCacheRange<MessageWithOwner>(segment.Offset + position.FirstIndex, 0, Array.Empty<MessageWithOwner>());
+        }
+
+        private MessageWithOwner CreateItem(int index, Message message)
+        {
+            if (_placeholders.TryGetValue(index, out var placeholder))
+            {
+                placeholder.Load(message);
+                return placeholder;
+            }
+
+            return new MessageWithOwner(_clientService, message);
         }
 
         // Mirrors the index mask TDLib searches by.
@@ -728,19 +831,21 @@ namespace Telegram.Collections
             };
         }
 
-        // Event fired when items are inserted in the cache
-        // Used to fire our collection changed event
         private void ItemCache_CacheChanged(object sender, CacheChangedEventArgs<MessageWithOwner> args)
         {
             if (args.ItemIndex >= _count)
             {
                 SetFilter(_filter);
             }
-            else if (_itemCache.IsTracked(args.ItemIndex))
+            else
             {
+                _placeholders.Remove(args.ItemIndex);
+
                 // One the list has scrolled past stays in the cache, and is read when it comes back.
-                var handler = CollectionChanged;
-                handler?.Invoke(this, new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Replace, args.OldItem, args.NewItem, args.ItemIndex));
+                if (_itemCache.IsTracked(args.ItemIndex))
+                {
+                    ItemLoaded?.Invoke(args.ItemIndex);
+                }
             }
         }
 

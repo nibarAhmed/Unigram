@@ -117,7 +117,7 @@
                                         <ColorAnimationUsingKeyFrames Storyboard.TargetName="OuterEllipse"
                                                                       Storyboard.TargetProperty="(Shape.Stroke).(SolidColorBrush.Color)">
                                             <LinearColorKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}"
-                                                                 Value="{ThemeResource RadioButtonOuterEllipseStrokePointerOver}" />
+                                                                 Value="{Binding Color, Source={ThemeResource RadioButtonOuterEllipseStrokePointerOver}}" />
                                         </ColorAnimationUsingKeyFrames>
                                         <ColorAnimationUsingKeyFrames Storyboard.TargetName="OuterEllipse"
                                                                       Storyboard.TargetProperty="(Shape.Fill).(SolidColorBrush.Color)">
@@ -180,7 +180,7 @@
                                         <ColorAnimationUsingKeyFrames  Storyboard.TargetName="OuterEllipse"
                                                                        Storyboard.TargetProperty="(Shape.Stroke).(SolidColorBrush.Color)">
                                             <LinearColorKeyFrame  KeyTime="{StaticResource ControlFasterAnimationDuration}"
-                                                                  Value="{ThemeResource RadioButtonOuterEllipseStrokePressed}" />
+                                                                  Value="{Binding Color, Source={ThemeResource RadioButtonOuterEllipseStrokePressed}}" />
                                         </ColorAnimationUsingKeyFrames>
                                         <ColorAnimationUsingKeyFrames Storyboard.TargetName="OuterEllipse"
                                                                       Storyboard.TargetProperty="(Shape.Fill).(SolidColorBrush.Color)">
@@ -262,7 +262,7 @@
                                         <ColorAnimationUsingKeyFrames  Storyboard.TargetName="OuterEllipse"
                                                                        Storyboard.TargetProperty="(Shape.Stroke).(SolidColorBrush.Color)">
                                             <LinearColorKeyFrame  KeyTime="{StaticResource ControlFasterAnimationDuration}"
-                                                                  Value="{ThemeResource RadioButtonOuterEllipseStrokeDisabled}" />
+                                                                  Value="{Binding Color, Source={ThemeResource RadioButtonOuterEllipseStrokeDisabled}}" />
                                         </ColorAnimationUsingKeyFrames>
                                         <ColorAnimationUsingKeyFrames Storyboard.TargetName="OuterEllipse"
                                                                       Storyboard.TargetProperty="(Shape.Fill).(SolidColorBrush.Color)">
@@ -272,12 +272,12 @@
                                         <ColorAnimationUsingKeyFrames  Storyboard.TargetName="CheckOuterEllipse"
                                                                        Storyboard.TargetProperty="(Shape.Stroke).(SolidColorBrush.Color)">
                                             <LinearColorKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}"
-                                                                 Value="{ThemeResource RadioButtonOuterEllipseCheckedStrokeDisabled}" />
+                                                                 Value="{Binding Color, Source={ThemeResource RadioButtonOuterEllipseCheckedStrokeDisabled}}" />
                                         </ColorAnimationUsingKeyFrames>
                                         <ColorAnimationUsingKeyFrames Storyboard.TargetName="CheckOuterEllipse"
                                                                       Storyboard.TargetProperty="(Shape.Fill).(SolidColorBrush.Color)">
                                             <LinearColorKeyFrame KeyTime="{StaticResource ControlFasterAnimationDuration}"
-                                                                 Value="{ThemeResource RadioButtonOuterEllipseCheckedFillDisabled}" />
+                                                                 Value="{Binding Color, Source={ThemeResource RadioButtonOuterEllipseCheckedFillDisabled}}" />
                                         </ColorAnimationUsingKeyFrames>
                                         <ObjectAnimationUsingKeyFrames Storyboard.TargetName="CheckGlyph"
                                                                        Storyboard.TargetProperty="Fill">

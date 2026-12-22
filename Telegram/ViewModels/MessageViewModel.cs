@@ -484,12 +484,23 @@ namespace Telegram.ViewModels
     public partial class MessageWithOwner
     {
         protected readonly IClientService _clientService;
-        protected readonly Chat _chat;
+        protected Chat _chat;
 
         public MessageWithOwner(IClientService clientService, Message message, Chat chat = null)
         {
             _clientService = clientService;
-            _chat = chat ?? clientService.GetChat(message.ChatId);
+            Initialize(message, chat);
+        }
+
+        // For a subclass that calls Initialize later.
+        protected MessageWithOwner(IClientService clientService)
+        {
+            _clientService = clientService;
+        }
+
+        protected void Initialize(Message message, Chat chat = null)
+        {
+            _chat = chat ?? _clientService.GetChat(message.ChatId);
             _content = ApplyEphemeralContent(message);
 
             MediaAlbumId = message.MediaAlbumId;

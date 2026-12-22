@@ -1964,12 +1964,20 @@ namespace Telegram.Controls
             Editor.FontStretch = stretch;
             Editor.FontSize = PaintEntityRenderer.GetFontSize(entity) * k;
             Editor.MaxWidth = PaintEntityRenderer.MaxWidth * k;
-            Editor.TextAlignment = entity.Alignment switch
+
+            var alignment = entity.Alignment switch
             {
                 PaintTextAlignment.Center => TextAlignment.Center,
                 PaintTextAlignment.Right => TextAlignment.Right,
                 _ => TextAlignment.Left
             };
+
+            // Assigning even the same alignment ends an IME composition, and this runs on every change
+            // to the text.
+            if (Editor.TextAlignment != alignment)
+            {
+                Editor.TextAlignment = alignment;
+            }
 
             Editor.Foreground = new SolidColorBrush(foreground);
             Editor.SelectionHighlightColor = new SolidColorBrush(Color.FromArgb(0x66, foreground.R, foreground.G, foreground.B));

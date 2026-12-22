@@ -507,7 +507,8 @@ namespace Telegram.Collections
                                 continue;
                             }
 
-                            if (!newItem.Equals(oldItem))
+                            // Nor does another item, which would have the list replace it.
+                            if (oldItem == null)
                             {
                                 this[cacheIndex] = newItem;
 

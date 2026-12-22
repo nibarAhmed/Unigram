@@ -36,7 +36,9 @@ Columns: group hash, count, affected users, version, `SYMS`, type/message. `SYMS
 `cached/total` PDBs — a group showing `2/9` will need downloads or will leave frames
 unresolved. `--sort users` ranks by people affected, which is usually the right priority;
 `--sort count` ranks by raw volume. A `[winui]` marker before `[fatal]` flags a group reported
-by the WinUI flavour; `--flavour uwp|winui` keeps to one.
+by the WinUI flavour; `--flavour uwp|winui` keeps to one. From December 2026 the Store release
+is WinUI for every user, x64 included, so expect most current groups to be `winui`. A `uwp` group
+then comes from a release from before the switch.
 
 These figures are for deciding what to work on. They are private telemetry and never get
 published — see section 5.
@@ -57,8 +59,9 @@ request. Read the output in this order:
 - **`frames N/M resolved`** and **`!! MISSING SYMBOLS`** — if the Unigram modules are missing,
   stop and report; only OS modules missing is usually fine.
 - **The frames** — find the topmost frame in Unigram code. That is your anchor.
-- **`exit point`** — the managed trace as the backend reported it. Because the app ships
-  .NET Native (AOT), symbol names are mangled (`$0_Telegram::…`, `Stub_18<System.__Canon>`);
+- **`exit point`** — the managed trace as the backend reported it. Both flavours are compiled
+  ahead of time (WinUI by NativeAOT, UWP by .NET Native), so symbol names are mangled (on .NET
+  Native: `$0_Telegram::…`, `Stub_18<System.__Canon>`);
   `exit_point` is often the more readable rendering of the same stack. The symbolicator's
   added value over it is the file and line.
 - **`log tail`** — see below.
@@ -302,8 +305,8 @@ Windows user paths. Say "reported by crash telemetry on <version>" and stop ther
 This applies to the commit message as much as the PR body — it is pushed and equally public.
 Check both before pushing; scrubbing after the fact needs a force-push.
 
-**State plainly whether the change was built and run.** A UWP/.NET Native build is usually not
-available here, and a reviewer must not have to guess whether a patch was compiled. Roslyn will
+**State plainly whether the change was built and run.** A release build (WinUI on NativeAOT, or
+UWP on .NET Native) is usually not available here, and a reviewer must not have to guess whether a patch was compiled. Roslyn will
 at least confirm the file still parses:
 
 ```

@@ -9,6 +9,7 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using System.Text;
+using Telegram.Collections;
 using Telegram.Common;
 using Telegram.Controls.Messages;
 using Telegram.Navigation;
@@ -793,7 +794,7 @@ namespace Telegram.Controls.Chats
             }
 
             var content = _parent?.ItemFromContainer(_owner);
-            if (content is MessageWithOwner messageWithOwner)
+            if (MediaMessage.FromItem(content) is MessageWithOwner messageWithOwner)
             {
                 return Automation.GetSummaryWithName(messageWithOwner, true);
             }
@@ -845,7 +846,7 @@ namespace Telegram.Controls.Chats
             }
 
             var content = _parent.ItemFromContainer(_owner);
-            if (content is MessageWithOwner messageWithOwner)
+            if (MediaMessage.FromItem(content) is MessageWithOwner messageWithOwner)
             {
                 return Automation.GetSummaryWithName(messageWithOwner, true);
             }

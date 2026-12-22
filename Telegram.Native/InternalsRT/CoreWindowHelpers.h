@@ -84,5 +84,8 @@ namespace InternalsRT::Core::Windowing
         static void OverrideDpiForCurrentThread(float dpi);
         static void ResetDpiForCurrentThread();
         static float GetDpiForCurrentThread();
+#ifdef WINUI3
+        static void ExcludeFrameFromDpiOverride(HWND window);
+#endif
     };
 }

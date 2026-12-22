@@ -7,6 +7,8 @@ The following tools and SDKs are mandatory for the project development:
         * C++ Clang Compiler for Windows
     * Universal Windows Platform deveopment
 	    * Windows 11 SDK (10.0.26100.0)
+* The [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) or later. The app and the
+  tools that run during the build target .NET 10.
 * [Rust](https://rustup.rs), through rustup, with `cargo` on PATH. `Telegram.Rust` builds the libraries
   written in it: rustup installs the toolchains they pin and the build adds each platform's target,
   so the first build of a platform takes a few minutes longer.
@@ -45,6 +47,8 @@ namespace Telegram
    build only what `Telegram.slnx` needs. The first run takes an hour or more, and a couple more
    with the windows target, whose XAML is the longest build of all. Running it again
    rebuilds only what changed, and `-WhatIf` shows what it would do.
+7. Open `Telegram.WinUI.slnx` in Visual Studio. It builds the WinUI app, which is the one that
+   ships. `Telegram.slnx` builds the UWP app, which is kept building until it is retired.
 
 ## Dependencies
 

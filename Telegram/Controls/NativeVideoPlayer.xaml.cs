@@ -247,8 +247,11 @@ namespace Telegram.Controls
 
         private void UpdateBuffered(File update)
         {
+            // Size is 0 until TDLib knows it, and ExpectedSize is only an estimate: either would hand
+            // the buffered bar a star width that is not finite or is negative, which GridLength rejects.
+            var size = update.Size != 0 ? update.Size : update.ExpectedSize;
             var offset = update.Local.DownloadOffset + update.Local.DownloadedPrefixSize;
-            OnBufferedChanged(_buffered = (double)offset / update.Size);
+            OnBufferedChanged(_buffered = size > 0 ? Math.Clamp((double)offset / size, 0, 1) : 0);
         }
 
         public override void Play()

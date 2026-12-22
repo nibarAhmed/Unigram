@@ -893,7 +893,7 @@ namespace Telegram.Views
             if (scrollingHost.ItemsSource is MediaDataSource dataSource)
             {
                 int date = -1;
-                if (index >= 0 && scrollingHost.Items[index] is MessageWithOwner message)
+                if (index >= 0 && MediaMessage.FromItem(scrollingHost.Items[index]) is MessageWithOwner message)
                 {
                     date = message.Date;
                 }

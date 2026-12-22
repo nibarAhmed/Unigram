@@ -405,7 +405,7 @@ namespace Telegram.ViewModels.Profile
             Items.Insert(index, tab);
         }
 
-        protected async Task UpdateSharedCountAsync(Chat chat, IList<ProfileTabItem> tabs, ProfileTab mainTab)
+        protected async Task UpdateSharedCountAsync(Chat chat, IList<ProfileTabItem> tabs, ProfileTab mainTab, ProfileTabItem afterFiles = null)
         {
             var filters = new SearchMessagesFilter[]
             {
@@ -629,6 +629,11 @@ namespace Telegram.ViewModels.Profile
                 {
                     // Between the tab added last and the one SetTabOrder will number next.
                     AddPendingTab(requests[i], tabs.Count * TabOrderSpacing - filters.Length + i);
+                }
+
+                if (afterFiles != null && filters[i] is SearchMessagesFilterDocument)
+                {
+                    tabs.Add(afterFiles);
                 }
             }
         }

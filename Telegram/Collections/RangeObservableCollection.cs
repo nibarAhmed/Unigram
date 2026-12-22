@@ -304,7 +304,9 @@ namespace Telegram.Collections
 
         public void Change(int index)
         {
-            OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Replace, this[index], index));
+            // A Replace takes the new and the old item: the overload with one throws for anything but Add and Remove.
+            var item = this[index];
+            OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Replace, item, item, index));
         }
 
         public void Clear(bool suppress)
