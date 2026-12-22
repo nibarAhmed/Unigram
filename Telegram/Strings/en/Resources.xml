@@ -14080,6 +14080,7 @@
     <string name="VirtualBufferMessagePartRoles">Roles such as administrator and owner</string>
     <string name="VirtualBufferMessagePartNotSeen">\"Not seen\" before the message</string>
     <string name="VirtualBufferMessagePartReplyQuote">Quote of the original message in replies</string>
+    <string name="VirtualBufferQuotedMessage">Quoted message: {0}</string>
     <string name="VirtualBufferUnreadLabel">unread</string>
     <string name="VirtualBufferConfigureShortcuts">Configure virtual buffer shortcuts</string>
     <string name="VirtualBufferPrevAccountCommand">Previous account</string>

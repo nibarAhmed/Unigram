@@ -1282,6 +1282,7 @@ namespace Telegram.VirtualBuffer
         private async Task<string> FormatMessageForSpeechAsync(ISession session, Message message, bool includeChatTitle = true)
         {
             string replyTo = null;
+            string quote = null;
 
             if (message.ReplyTo is MessageReplyToMessage replyToMessage)
             {
@@ -1297,11 +1298,9 @@ namespace Telegram.VirtualBuffer
                     replyTo = replied != null ? session.ClientService.GetTitle(replied.SenderId) : null;
                 }
 
-                if (!string.IsNullOrEmpty(replyTo)
-                    && AppSettings.VirtualBufferMessageFormatParts.HasFlag(MessageAnnouncementParts.ReplyQuote)
-                    && GetReplyQuote(session.ClientService, replyToMessage, replied) is { Length: > 0 } quote)
+                if (AppSettings.VirtualBufferMessageFormatParts.HasFlag(MessageAnnouncementParts.ReplyQuote))
                 {
-                    replyTo = $"{replyTo}: \"{quote}\"";
+                    quote = GetReplyQuote(session.ClientService, replyToMessage, replied);
                 }
             }
             else if (message.ReplyTo is MessageReplyToStory replyToStory)
@@ -1309,7 +1308,8 @@ namespace Telegram.VirtualBuffer
                 replyTo = session.ClientService.GetTitle(new MessageSenderChat(replyToStory.StoryPosterChatId));
             }
 
-            return FormatMessageForSpeech(session, message, replyTo, includeChatTitle);
+            string text = FormatMessageForSpeech(session, message, replyTo, includeChatTitle);
+            return string.IsNullOrEmpty(quote) ? text : $"{text}. {string.Format(Strings.VirtualBufferQuotedMessage, quote)}";
         }
 
         private static string GetReplyQuote(IClientService clientService, MessageReplyToMessage replyTo, Message replied)
