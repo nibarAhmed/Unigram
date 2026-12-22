@@ -85,8 +85,9 @@ namespace Telegram.Td
     /// The scenario is mock\scenario.json in LocalState: TDLib's own JSON, int64 values as strings,
     /// comments allowed. Its keys are "options" (name to value), "updates" (sent in order once
     /// authorized; chats, users, groups and their full info are also answered from these),
-    /// "messages" (chat id to its messages, oldest first), "responses" ([{request, response}],
-    /// matched on the request's fields before anything built in), "custom_emoji" (stickers,
+    /// "messages" (chat id to its messages, oldest first), "responses" ([{request, response, updates}],
+    /// matched on the request's fields before anything built in, with the optional updates sent
+    /// after the response and the request logged to mock\requests.log), "custom_emoji" (stickers,
     /// answered by custom emoji id in any combination) and "shots"
     /// (see <see cref="ScreenshotDriver"/>); "frame" is for Screenshots.ps1 alone.
     ///
@@ -113,12 +114,14 @@ namespace Telegram.Td
         public static string Folder { get; } = System.IO.Path.Combine(AppPaths.LocalPath, "mock");
 
         // Only where Screenshots.ps1 runs - the package it registers, or for an unpackaged build
-        // Windows Sandbox, whose account always has this name: a scenario left in the LocalState
-        // of anything else must not stand in for the account it is logged in to.
+        // Windows Sandbox, whose account always has this name - or where deploy-dev.ps1 -Scenario
+        // asked for it: a scenario left in the LocalState of anything else must not stand in for
+        // the account it is logged in to.
         public static bool IsEnabled { get; } =
             (AppIdentity.FamilyName.IndexOf(".Screenshots_", StringComparison.Ordinal) >= 0
 #if UNPACKAGED
             || Environment.UserName == "WDAGUtilityAccount"
+            || Environment.GetEnvironmentVariable("UNIGRAM_MOCK") == "1"
 #endif
             ) && System.IO.File.Exists(System.IO.Path.Combine(Folder, "scenario.json"));
 
@@ -348,7 +351,14 @@ namespace Telegram.Td
             var matched = scenario.Match(request);
             if (matched != null)
             {
-                return matched;
+                Scenario.Log("requests.log", Scenario.Serialize(request));
+
+                foreach (var update in matched.Updates)
+                {
+                    Post(() => Emit(update));
+                }
+
+                return matched.Json;
             }
 
             switch (type)
@@ -504,15 +514,18 @@ namespace Telegram.Td
 
         private sealed class MockResponse
         {
-            public MockResponse(JsonObject request, string json)
+            public MockResponse(JsonObject request, string json, IReadOnlyList<string> updates)
             {
                 Request = request;
                 Json = json;
+                Updates = updates;
             }
 
             public JsonObject Request { get; }
 
             public string Json { get; }
+
+            public IReadOnlyList<string> Updates { get; }
         }
 
         /// <summary>
@@ -859,7 +872,15 @@ namespace Telegram.Td
                         if (item?["request"] is JsonObject request && item["response"] is JsonObject response)
                         {
                             Expand(response);
-                            _responses.Add(new MockResponse(request, Serialize(response)));
+
+                            var following = new List<string>();
+                            foreach (var update in item["updates"] as JsonArray ?? new JsonArray())
+                            {
+                                Expand(update);
+                                following.Add(Serialize(update!));
+                            }
+
+                            _responses.Add(new MockResponse(request, Serialize(response), following));
                         }
                     }
                 }
@@ -1635,13 +1656,13 @@ namespace Telegram.Td
                 return builder.ToString();
             }
 
-            public string? Match(JsonObject request)
+            public MockResponse? Match(JsonObject request)
             {
                 foreach (var response in _responses)
                 {
                     if (Matches(response.Request, request))
                     {
-                        return response.Json;
+                        return response;
                     }
                 }
 

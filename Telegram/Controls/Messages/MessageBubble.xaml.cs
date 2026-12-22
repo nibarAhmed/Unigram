@@ -324,12 +324,52 @@ namespace Telegram.Controls.Messages
                 return null;
             }
 
+            MessageSender replyToSender = null;
+            if (message.ReplyToItem is MessageViewModel replyToMessage)
+            {
+                replyToSender = replyToMessage.SenderId;
+            }
+            else if (message.ReplyToItem is Story replyToStory)
+            {
+                replyToSender = replyToStory.PosterId;
+            }
+
+            return GetAutomationName(
+                message,
+                replyToSender,
+                replyToOriginTitle: null,
+                adminTag: message.Delegate?.GetMemberTag(message, out _),
+                reactions: Reactions,
+                mediaReactions: MediaReactions);
+        }
+
+        internal static string GetAutomationName(
+            MessageWithOwner message,
+            MessageSender replyToSender = null,
+            string replyToOriginTitle = null,
+            string adminTag = null,
+            ReactionsPanel reactions = null,
+            ReactionsPanel mediaReactions = null,
+            string linkDescription = null,
+            bool includeUnread = true,
+            bool includeRead = true,
+            bool includeReactions = true)
+        {
+            if (message?.Chat == null)
+            {
+                return null;
+            }
+
             var chat = message.Chat;
+            var isSaved = message is MessageViewModel vm
+                ? vm.IsSaved
+                : message.Get().IsSaved(message.ClientService.Options.MyId);
+            var lastReadOutboxMessageId = message is MessageViewModel vm2 ? vm2.LastReadOutboxMessageId : chat.LastReadOutboxMessageId;
 
             var title = string.Empty;
             var senderBot = false;
 
-            if (message.IsSaved)
+            if (isSaved)
             {
                 title = message.ClientService.GetTitle(message.ForwardInfo?.Origin, message.ImportInfo);
             }
@@ -361,10 +401,9 @@ namespace Telegram.Controls.Messages
                     builder.Append($" {Strings.ViaBot} @{viaBotUsername}");
                 }
 
-                var admin = message.Delegate?.GetMemberTag(message, out _);
-                if (admin?.Length > 0)
+                if (adminTag?.Length > 0)
                 {
-                    builder.AppendLine($", {admin}. ");
+                    builder.AppendLine($", {adminTag}. ");
                 }
                 else
                 {
@@ -380,37 +419,30 @@ namespace Telegram.Controls.Messages
                 else if (message.SendingState is MessageSendingStatePending)
                 {
                 }
-                else if (message.Id <= message.LastReadOutboxMessageId && message.IsOutgoing && !message.IsChannelPost)
+                else if (message.Id <= lastReadOutboxMessageId && message.IsOutgoing && !message.IsChannelPost)
                 {
                 }
-                else if (message.IsOutgoing && !message.IsChannelPost)
+                else if (includeUnread && message.IsOutgoing && !message.IsChannelPost)
                 {
                     builder.Append(Strings.AccDescrMsgUnread);
                     builder.Append(". ");
                 }
             }
 
-            if (message.ReplyToItem is MessageViewModel replyToMessage)
+            if (replyToSender != null)
             {
-                if (message.ClientService.TryGetUser(replyToMessage.SenderId, out User replyUser))
+                if (message.ClientService.TryGetUser(replyToSender, out User replyUser))
                 {
                     builder.AppendLine($"{Strings.AccDescrReplying} {replyUser.FullName()}. ");
                 }
-                else if (message.ClientService.TryGetChat(replyToMessage.SenderId, out Chat replyChat))
+                else if (message.ClientService.TryGetChat(replyToSender, out Chat replyChat))
                 {
                     builder.AppendLine($"{Strings.AccDescrReplying} {message.ClientService.GetTitle(replyChat)}. ");
                 }
             }
-            else if (message.ReplyToItem is Story replyToStory)
+            else if (!string.IsNullOrEmpty(replyToOriginTitle))
             {
-                if (message.ClientService.TryGetUser(replyToStory.PosterId, out User replyUser))
-                {
-                    builder.AppendLine($"{Strings.AccDescrReplying} {replyUser.FullName()}. ");
-                }
-                else if (message.ClientService.TryGetChat(replyToStory.PosterId, out Chat replyChat))
-                {
-                    builder.AppendLine($"{Strings.AccDescrReplying} {message.ClientService.GetTitle(replyChat)}. ");
-                }
+                builder.AppendLine($"{Strings.AccDescrReplying} {replyToOriginTitle}. ");
             }
 
             if (message.ForwardInfo != null)
@@ -439,7 +471,12 @@ namespace Telegram.Controls.Messages
 
             builder.Append(Automation.GetSummary(message, true));
 
-            if (message.AuthorSignature.Length > 0)
+            if (!string.IsNullOrEmpty(linkDescription))
+            {
+                builder.Append($"{linkDescription}, ");
+            }
+
+            if (!string.IsNullOrEmpty(message.AuthorSignature))
             {
                 builder.Append($"{message.AuthorSignature}, ");
             }
@@ -487,7 +524,7 @@ namespace Telegram.Controls.Messages
             else if (message.SendingState is MessageSendingStatePending)
             {
             }
-            else if (message.Id <= message.LastReadOutboxMessageId && message.IsOutgoing && !message.IsChannelPost)
+            else if (includeRead && message.Id <= lastReadOutboxMessageId && message.IsOutgoing && !message.IsChannelPost)
             {
                 builder.Append(". ");
                 builder.Append(Strings.AccDescrMsgRead);
@@ -510,13 +547,25 @@ namespace Telegram.Controls.Messages
                 }
             }
 
-            if (Reactions != null && Reactions.Children.Count > 0)
+            if (reactions != null && reactions.Children.Count > 0)
             {
-                AppendReactions(builder, Reactions);
+                AppendReactions(builder, reactions);
             }
-            else if (MediaReactions != null && MediaReactions.Children.Count > 0)
+            else if (mediaReactions != null && mediaReactions.Children.Count > 0)
             {
-                AppendReactions(builder, MediaReactions);
+                AppendReactions(builder, mediaReactions);
+            }
+            else if (includeReactions && reactions == null && mediaReactions == null && message.InteractionInfo?.Reactions?.Reactions is { Count: > 0 } interactionReactions)
+            {
+                foreach (var reaction in interactionReactions)
+                {
+                    var reactionName = ReactionButton.GetAutomationName(message.ClientService, reaction);
+                    if (!string.IsNullOrEmpty(reactionName))
+                    {
+                        builder.Append(". ");
+                        builder.Append(reactionName);
+                    }
+                }
             }
 
             return builder.ToString();

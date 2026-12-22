@@ -651,6 +651,11 @@ namespace Telegram.Controls.Cells
 
         private string UpdateAutomation(IClientService clientService, Chat chat, Message message)
         {
+            return UpdateAutomation(clientService, chat, message, _chatList, Identity?.CurrentType ?? IdentityIconType.None);
+        }
+
+        internal static string UpdateAutomation(IClientService clientService, Chat chat, Message message, ChatList chatList = null, IdentityIconType identityType = IdentityIconType.None)
+        {
             var builder = new StringBuilder();
             if (chat.Type is ChatTypeSecret)
             {
@@ -680,7 +685,7 @@ namespace Telegram.Controls.Cells
 
                     builder.Append(", ");
 
-                    var identity = Identity?.CurrentType switch
+                    var identity = identityType switch
                     {
                         IdentityIconType.Fake => Strings.FakeMessage,
                         IdentityIconType.Scam => Strings.ScamMessage,
@@ -717,7 +722,7 @@ namespace Telegram.Controls.Cells
                 builder.Append(clientService.GetTitle(chat));
                 builder.Append(", ");
 
-                var identity = Identity?.CurrentType switch
+                var identity = identityType switch
                 {
                     IdentityIconType.Fake => Strings.FakeMessage,
                     IdentityIconType.Scam => Strings.ScamMessage,
@@ -733,7 +738,7 @@ namespace Telegram.Controls.Cells
                 }
             }
 
-            var position = chat.GetPosition(_chatList);
+            var position = chat.GetPosition(chatList);
             if (position?.IsPinned ?? false)
             {
                 builder.Append(Strings.AccDescrChatPinned);
@@ -758,7 +763,7 @@ namespace Telegram.Controls.Cells
                 builder.Append(", ");
             }
 
-            if (_clientService.Notifications.IsMuted(chat))
+            if (clientService.Notifications.IsMuted(chat))
             {
                 builder.Append(Strings.AccDescrNotificationsMuted);
                 builder.Append(", ");

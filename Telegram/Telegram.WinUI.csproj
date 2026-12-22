@@ -82,7 +82,7 @@
     <WindowsAppSDKVerifyWinrtRuntimeVersion Condition="'$(TelegramCsWinRT)' == '3'">false</WindowsAppSDKVerifyWinrtRuntimeVersion>
 
     <AssemblyTitle>Telegram</AssemblyTitle>
-    <Product>Telegram</Product>
+    <Product>Unigram</Product>
     <Copyright>Copyright ©  2015</Copyright>
 
     <!-- WINUI3 is the constant the shared sources switch on for the UI framework, and UNPACKAGED
@@ -652,6 +652,8 @@ public class WriteLimitedAccessFeatureIdentity : Task
     <WriteLimitedAccessFeatureIdentity Executable="$(NativeBinary)" Identity="$(LimitedAccessFeatureIdentity)" />
     <Touch Files="$(NativeBinary).laf" AlwaysCreate="true" />
   </Target>
+
+  <Import Project="VirtualBuffer\VirtualBuffer.targets" />
 
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
 

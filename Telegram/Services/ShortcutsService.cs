@@ -368,6 +368,10 @@ namespace Telegram.Services
 
         public ShortcutsService()
         {
+#if WINUI3
+            RegisterVirtualBufferCommands();
+#endif
+
             _commandNames = new Dictionary<ShortcutCommand, string>(_commandByName.Count);
 
             foreach (var pair in _commandByName)
@@ -495,6 +499,13 @@ namespace Telegram.Services
             var shortcut = new Shortcut(modifiers, key);
             if (_commands.TryGetValue(shortcut, out var value))
             {
+#if WINUI3
+                value = value.FindAll(command => !IsGlobalCommand(command));
+                if (value.Count == 0)
+                {
+                    return null;
+                }
+#endif
                 return new InvokedShortcut(modifiers, key, value);
             }
 
@@ -532,6 +543,14 @@ namespace Telegram.Services
                 shortcut = null;
                 return false;
             }
+#if WINUI3
+            // Screen readers use these as their own modifier key.
+            if (key is VirtualKey.Insert or VirtualKey.CapitalLock)
+            {
+                shortcut = null;
+                return false;
+            }
+#endif
 
             if (key is VirtualKey.Control or VirtualKey.LeftControl or VirtualKey.RightControl)
             {
@@ -574,6 +593,10 @@ namespace Telegram.Services
 
                 result.Add(items);
             }
+
+#if WINUI3
+            AppendVirtualBufferShortcuts(result);
+#endif
 
             return result;
         }
@@ -729,6 +752,9 @@ namespace Telegram.Services
                 // The table is already back to its defaults; a file left behind would only come
                 // back on the next launch, and the next edit rewrites it anyway.
             }
+#if WINUI3
+            RaiseGlobalBindingsChanged();
+#endif
         }
 
         private static ShortcutContext ContextOf(ShortcutCommand command)
@@ -1152,6 +1178,10 @@ namespace Telegram.Services
 
         private async Task SaveCustomAsync()
         {
+#if WINUI3
+            RaiseGlobalBindingsChanged();
+#endif
+
             try
             {
                 var file = await AppPaths.LocalFolder.CreateFileAsync("shortcuts.json", CreationCollisionOption.ReplaceExisting);
@@ -1298,7 +1328,11 @@ namespace Telegram.Services
                 ShortcutCommand.CallToggleMicrophone => Strings.ShortcutCommandCallToggleMicrophone,
                 ShortcutCommand.CallToggleCamera => Strings.ShortcutCommandCallToggleCamera,
 
+#if WINUI3
+                _ => GetVirtualBufferLabel(command) ?? command.ToString()
+#else
                 _ => command.ToString()
+#endif
             };
         }
 
@@ -1650,6 +1684,30 @@ namespace Telegram.Services
         CallReject,
         CallToggleMicrophone,
         CallToggleCamera,
+
+        VirtualBufferPrevAccount,
+        VirtualBufferNextAccount,
+        VirtualBufferPrevChat,
+        VirtualBufferNextChat,
+        VirtualBufferFirstChat,
+        VirtualBufferLastChat,
+        VirtualBufferPrevMessage,
+        VirtualBufferNextMessage,
+        VirtualBufferFirstMessage,
+        VirtualBufferLastMessage,
+        VirtualBufferQuickCompose,
+        VirtualBufferQuickReply,
+        VirtualBufferOpenLink,
+        VirtualBufferPlayPause,
+        VirtualBufferCycleSpeed,
+        VirtualBufferRecordPauseResume,
+        VirtualBufferSendRecording,
+        VirtualBufferDiscardRecording,
+        VirtualBufferAcceptCall,
+        VirtualBufferHangUpCall,
+        VirtualBufferMuteCall,
+        VirtualBufferShowWindow,
+        VirtualBufferCycleNotificationMode,
 
         //SupportReloadTemplates,
         //SupportToggleMuted,

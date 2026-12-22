@@ -1,0 +1,71 @@
+<controls:WindowContent x:Class="Telegram.VirtualBuffer.QuickComposerWindow"
+                        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                        xmlns:controls="using:Telegram.Controls"
+                        xmlns:richeditor="using:Telegram.Controls.RichEditor">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="40" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Border x:Name="TitleBarHandle"
+                Background="Transparent">
+            <TextBlock x:Name="TitleLabel"
+                       Style="{StaticResource CaptionTextBlockStyle}"
+                       AutomationProperties.AccessibilityView="Raw"
+                       TextTrimming="CharacterEllipsis"
+                       TextWrapping="NoWrap"
+                       VerticalAlignment="Center"
+                       Margin="16,0,140,0" />
+        </Border>
+
+        <TextBlock x:Name="HeaderLabel"
+                   Style="{StaticResource BodyTextBlockStyle}"
+                   TextTrimming="CharacterEllipsis"
+                   MaxLines="3"
+                   Margin="16,0,16,8"
+                   Grid.Row="1" />
+
+        <ListView x:Name="ListAutocomplete"
+                  Visibility="Collapsed"
+                  MaxHeight="140"
+                  IsItemClickEnabled="True"
+                  SelectionMode="Single"
+                  AllowFocusOnInteraction="False"
+                  IsTabStop="False"
+                  ContainerContentChanging="OnAutocompleteContainerContentChanging"
+                  ItemClick="OnAutocompleteItemClick"
+                  Margin="12,0,12,8"
+                  Grid.Row="2" />
+
+        <richeditor:MessageTextBox x:Name="TextField"
+                                   PlaceholderText="{CustomResource Message}"
+                                   TextInputScope="Chat"
+                                   IsSubmitEnabled="True"
+                                   AcceptsReturn="True"
+                                   ControlledList="{x:Bind ListAutocomplete}"
+                                   Loaded="OnTextFieldLoaded"
+                                   PreviewKeyDown="OnTextFieldPreviewKeyDown"
+                                   SelectionChanged="OnTextFieldSelectionChanged"
+                                   Submitted="OnSubmitted"
+                                   Margin="16,0"
+                                   Grid.Row="3" />
+
+        <StackPanel Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Spacing="8"
+                    Margin="16"
+                    Grid.Row="4">
+            <Button Content="{CustomResource Send}"
+                    Style="{StaticResource AccentButtonStyle}"
+                    Click="OnSendClick" />
+            <Button Content="{CustomResource Cancel}"
+                    Click="OnCancelClick" />
+        </StackPanel>
+    </Grid>
+</controls:WindowContent>

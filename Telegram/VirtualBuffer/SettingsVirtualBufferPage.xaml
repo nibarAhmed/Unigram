@@ -1,0 +1,141 @@
+<local:HostedPage x:Class="Telegram.VirtualBuffer.SettingsVirtualBufferPage"
+                  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:local="using:Telegram.Views"
+                  xmlns:controls="using:Telegram.Controls"
+                  xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+                  xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                  mc:Ignorable="d">
+
+    <Grid Background="{ThemeResource SettingsPageBackground}">
+        <ScrollViewer x:Name="ScrollingHost"
+                      VerticalScrollBarVisibility="Auto"
+                      VerticalScrollMode="Auto">
+            <controls:SettingsPanel>
+                <controls:HeaderedControl Footer="{CustomResource VirtualBufferSettingsFooter}"
+                                          Header="{CustomResource VirtualBuffer}">
+                    <CheckBox x:Name="EnableCheckBox"
+                              Content="{CustomResource VirtualBufferEnableToggle}"
+                              Checked="EnableCheckBox_Changed"
+                              Unchecked="EnableCheckBox_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="ShowNotificationsCheckBox"
+                              Content="{CustomResource VirtualBufferShowNotificationsToggle}"
+                              Checked="ShowNotificationsCheckBox_Changed"
+                              Unchecked="ShowNotificationsCheckBox_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+                </controls:HeaderedControl>
+
+                <controls:HeaderedControl Header="{CustomResource VirtualBufferSpeechModeLabel}">
+                    <ComboBox x:Name="SpeechModeComboBox"
+                              SelectionChanged="SpeechModeComboBox_SelectionChanged"
+                              HorizontalAlignment="Stretch"
+                              Margin="16,8" />
+                </controls:HeaderedControl>
+
+                <controls:HeaderedControl Footer="{CustomResource VirtualBufferChatFormatFooter}"
+                                          Header="{CustomResource VirtualBufferChatFormatHeader}">
+                    <CheckBox x:Name="UseUnigramChatFormatCheckBox"
+                              Content="{CustomResource VirtualBufferUseUnigramChatFormatToggle}"
+                              Checked="UseUnigramChatFormatCheckBox_Changed"
+                              Unchecked="UseUnigramChatFormatCheckBox_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="ChatPartTypeCheckBox"
+                              Content="{CustomResource VirtualBufferChatPartType}"
+                              Checked="ChatPartCheckBox_Changed"
+                              Unchecked="ChatPartCheckBox_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="ChatPartUnreadCheckBox"
+                              Content="{CustomResource VirtualBufferChatPartUnread}"
+                              Checked="ChatPartCheckBox_Changed"
+                              Unchecked="ChatPartCheckBox_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="ChatPartMentionsCheckBox"
+                              Content="{CustomResource VirtualBufferChatPartMentions}"
+                              Checked="ChatPartCheckBox_Changed"
+                              Unchecked="ChatPartCheckBox_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="ChatPartMutedCheckBox"
+                              Content="{CustomResource VirtualBufferChatPartMuted}"
+                              Checked="ChatPartCheckBox_Changed"
+                              Unchecked="ChatPartCheckBox_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="ChatPartPinnedCheckBox"
+                              Content="{CustomResource VirtualBufferChatPartPinned}"
+                              Checked="ChatPartCheckBox_Changed"
+                              Unchecked="ChatPartCheckBox_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="ChatPartDraftCheckBox"
+                              Content="{CustomResource VirtualBufferChatPartDraft}"
+                              Checked="ChatPartCheckBox_Changed"
+                              Unchecked="ChatPartCheckBox_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="ChatPartLastMessageCheckBox"
+                              Content="{CustomResource VirtualBufferChatPartLastMessage}"
+                              Checked="ChatPartCheckBox_Changed"
+                              Unchecked="ChatPartCheckBox_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="ChatPartTimeCheckBox"
+                              Content="{CustomResource VirtualBufferChatPartTime}"
+                              Checked="ChatPartCheckBox_Changed"
+                              Unchecked="ChatPartCheckBox_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+                </controls:HeaderedControl>
+
+                <controls:HeaderedControl Header="{CustomResource VirtualBufferMessageFormatHeader}">
+                    <ComboBox x:Name="SenderNameComboBox"
+                              Header="{CustomResource VirtualBufferSenderNameLabel}"
+                              SelectionChanged="MessagePart_Changed"
+                              HorizontalAlignment="Stretch"
+                              Margin="16,8" />
+
+                    <CheckBox x:Name="MessagePartReactionsCheckBox"
+                              Content="{CustomResource VirtualBufferMessagePartReactions}"
+                              Checked="MessagePart_Changed"
+                              Unchecked="MessagePart_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="MessagePartLinksCheckBox"
+                              Content="{CustomResource VirtualBufferMessagePartLinks}"
+                              Checked="MessagePart_Changed"
+                              Unchecked="MessagePart_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="MessagePartRolesCheckBox"
+                              Content="{CustomResource VirtualBufferMessagePartRoles}"
+                              Checked="MessagePart_Changed"
+                              Unchecked="MessagePart_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="MessagePartNotSeenCheckBox"
+                              Content="{CustomResource VirtualBufferMessagePartNotSeen}"
+                              Checked="MessagePart_Changed"
+                              Unchecked="MessagePart_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="MessagePartReplyQuoteCheckBox"
+                              Content="{CustomResource VirtualBufferMessagePartReplyQuote}"
+                              Checked="MessagePart_Changed"
+                              Unchecked="MessagePart_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
+                </controls:HeaderedControl>
+
+                <controls:HeaderedControl>
+                    <controls:SettingsButton x:Name="ShortcutsButton"
+                                             Content="{CustomResource VirtualBufferConfigureShortcuts}"
+                                             Click="ShortcutsButton_Click"
+                                             Glyph="&#xF78F;" />
+                </controls:HeaderedControl>
+            </controls:SettingsPanel>
+        </ScrollViewer>
+    </Grid>
+</local:HostedPage>
