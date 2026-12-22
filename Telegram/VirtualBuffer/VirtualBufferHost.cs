@@ -162,7 +162,7 @@ namespace Telegram.VirtualBuffer
         private WindowPosition _notFollowedFrom;
         private WindowPosition _lateOpen;
 
-        // Where the main window was when the buffer went to another chat without it.
+        // Where the main window was when the buffer moved on without it.
         private WindowPosition? _leftBehindAt;
 
         private DispatcherQueue _dispatcher;
@@ -359,15 +359,7 @@ namespace Telegram.VirtualBuffer
             }
         }
 
-        private void NoteLeftBehind()
-        {
-            if (WindowContext.Main == null || WindowContext.Active != WindowContext.Main)
-            {
-                _leftBehindAt = GetWindowPosition(WindowContext.Main);
-            }
-        }
-
-        // True while the main window has yet to open the chat the buffer went to without it.
+        // True while the main window has yet to go to where the buffer moved without it.
         private bool TryCatchUp()
         {
             var window = WindowContext.Active;
@@ -389,7 +381,10 @@ namespace Telegram.VirtualBuffer
             if (GetWindowToFollow(session) == window)
             {
                 _leftBehindAt = null;
-                if (left.ChatId == _state.SelectedChatId)
+
+                // Focus outside the messages is left alone: the user may be in the middle of typing.
+                if (position.ChatId == _state.SelectedChatId
+                    && (position.MessageId == 0 || position.MessageId == _state.GetCursorMessageId(position.ChatId)))
                 {
                     return false;
                 }
@@ -676,7 +671,7 @@ namespace Telegram.VirtualBuffer
             if (window == null)
             {
                 _notFollowedFrom = GetWindowPosition(WindowContext.Active);
-                NoteLeftBehind();
+                _leftBehindAt = GetWindowPosition(WindowContext.Main);
                 return null;
             }
 
@@ -720,6 +715,11 @@ namespace Telegram.VirtualBuffer
             var target = new WindowPosition(session.Id, chatId, messageId);
             var window = GetWindowToFollow(session);
             var before = GetWindowPosition(window ?? WindowContext.Active);
+
+            if (window == null)
+            {
+                _leftBehindAt = GetWindowPosition(WindowContext.Main);
+            }
 
             long loadId = GetMessageToLoad(session.Id, chatId, messageId);
 
@@ -1085,7 +1085,14 @@ namespace Telegram.VirtualBuffer
                 }
             }
 
-            NoteLeftBehind();
+            if (GetWindowToFollow(target) is { } window && window == WindowContext.Main)
+            {
+                await FollowBufferAsync(target, window);
+            }
+            else
+            {
+                _leftBehindAt = GetWindowPosition(WindowContext.Main);
+            }
 
             Speak($"{prefix}{accountName}, {Locale.Declension(Strings.R.Chats, chatCount)}{currentChatText}", isHotkeyReply: true);
         }
