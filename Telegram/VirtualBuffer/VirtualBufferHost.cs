@@ -1869,21 +1869,33 @@ namespace Telegram.VirtualBuffer
                 return;
             }
 
-            // Read first: the window getting focus moves the buffer to where the window is.
-            long chatId = _state.SelectedChatId;
-            long messageId = _state.GetCursorMessageId(chatId);
-            var navigation = await SwitchToMainAsync(session);
-
-            if (navigation != null && navigation.GetChatFromBackStack()?.ChatId != chatId && session.ClientService.TryGetChat(chatId, out Chat chat))
+            await RunSerializedNavAsync(async () =>
             {
-                navigation.NavigateToChat(chat, force: false, clearBackStack: true);
-                await Task.WhenAny(VisualUtilities.WaitForCompositionRenderedAsync(), Task.Delay(500));
-            }
+                // Read first: the window getting focus moves the buffer to where the window is.
+                long chatId = _state.SelectedChatId;
+                long messageId = _state.GetCursorMessageId(chatId);
+                var navigation = await SwitchToMainAsync(session);
 
-            await RunSerializedNavAsync(() =>
-            {
+                if (navigation != null && navigation.GetChatFromBackStack()?.ChatId != chatId && session.ClientService.TryGetChat(chatId, out Chat chat))
+                {
+                    navigation.NavigateToChat(chat, force: false, clearBackStack: true);
+                    await Task.WhenAny(VisualUtilities.WaitForCompositionRenderedAsync(), Task.Delay(500));
+
+                    // A window rebuilt from the tray has no UIA listeners at first. Until it does, ScrollToItem
+                    // moves no focus and ChatView queues focus for the composer, 100 ms later.
+                    if (!AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+                    {
+                        for (int i = 0; i < 20 && !AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged); i++)
+                        {
+                            await Task.Delay(50);
+                        }
+
+                        await Task.Delay(200);
+                    }
+                }
+
                 _state.SyncFocusedMessage(session.Id, chatId, messageId);
-                return FollowMessageAsync(session, chatId, messageId);
+                await FollowMessageAsync(session, chatId, messageId);
             });
         }
 
