@@ -65,6 +65,7 @@ namespace Telegram.VirtualBuffer
                 MessagePartLinksCheckBox.IsChecked = messageParts.HasFlag(MessageAnnouncementParts.LinkDescription);
                 MessagePartRolesCheckBox.IsChecked = messageParts.HasFlag(MessageAnnouncementParts.Role);
                 MessagePartNotSeenCheckBox.IsChecked = messageParts.HasFlag(MessageAnnouncementParts.NotSeen);
+                MessagePartReplyQuoteCheckBox.IsChecked = messageParts.HasFlag(MessageAnnouncementParts.ReplyQuote);
                 UpdateEnabledState();
             }
             finally
@@ -93,6 +94,7 @@ namespace Telegram.VirtualBuffer
             MessagePartLinksCheckBox.IsEnabled = enabled;
             MessagePartRolesCheckBox.IsEnabled = enabled;
             MessagePartNotSeenCheckBox.IsEnabled = enabled;
+            MessagePartReplyQuoteCheckBox.IsEnabled = enabled;
             ShortcutsButton.IsEnabled = enabled;
         }
 
@@ -171,6 +173,7 @@ namespace Telegram.VirtualBuffer
             if (MessagePartLinksCheckBox.IsChecked == true) parts |= MessageAnnouncementParts.LinkDescription;
             if (MessagePartRolesCheckBox.IsChecked == true) parts |= MessageAnnouncementParts.Role;
             if (MessagePartNotSeenCheckBox.IsChecked == true) parts |= MessageAnnouncementParts.NotSeen;
+            if (MessagePartReplyQuoteCheckBox.IsChecked == true) parts |= MessageAnnouncementParts.ReplyQuote;
 
             AppSettings.VirtualBufferMessageFormatParts = parts;
         }

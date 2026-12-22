@@ -121,6 +121,12 @@
                               Checked="MessagePart_Changed"
                               Unchecked="MessagePart_Changed"
                               Style="{StaticResource SettingsCheckBoxStyle}" />
+
+                    <CheckBox x:Name="MessagePartReplyQuoteCheckBox"
+                              Content="{CustomResource VirtualBufferMessagePartReplyQuote}"
+                              Checked="MessagePart_Changed"
+                              Unchecked="MessagePart_Changed"
+                              Style="{StaticResource SettingsCheckBoxStyle}" />
                 </controls:HeaderedControl>
 
                 <controls:HeaderedControl>
