@@ -17,12 +17,12 @@ using Microsoft.UI.Xaml.Automation.Peers;
 using Microsoft.UI.Xaml.Media;
 using Telegram.Collections;
 using Telegram.Common;
-using Telegram.Common.Chats;
 using Telegram.Common.Recording;
 using Telegram.Controls;
 using Telegram.Controls.Cells;
 using Telegram.Controls.Chats;
 using Telegram.Controls.Messages;
+using Telegram.Controls.Messages.Content;
 using Telegram.Converters;
 using Telegram.Host;
 using Telegram.Native.Calls;
@@ -32,6 +32,7 @@ using Telegram.Services;
 using Telegram.Services.Calls;
 using Telegram.Td.Api;
 using Telegram.ViewModels;
+using Telegram.ViewModels.Delegates;
 using Telegram.VirtualBuffer.Core;
 using Telegram.Views;
 using Telegram.Views.Host;
@@ -109,8 +110,7 @@ namespace Telegram.VirtualBuffer
                     .Subscribe<UpdateMessageEdited>(Handle)
                     .Subscribe<UpdateMessageInteractionInfo>(Handle)
                     .Subscribe<UpdateMessageSendSucceeded>(Handle)
-                    .Subscribe<UpdateDeleteMessages>(Handle)
-                    .Subscribe<UpdateChatAction>(Handle);
+                    .Subscribe<UpdateDeleteMessages>(Handle);
             }
 
             private void Handle(UpdateNewMessage update) => _host.OnNewMessage(Session, update);
@@ -134,7 +134,6 @@ namespace Telegram.VirtualBuffer
             private void Handle(UpdateMessageInteractionInfo update) => _host.UpdateCachedMessage(Session, update.ChatId, update.MessageId, message => message.InteractionInfo = update.InteractionInfo);
             private void Handle(UpdateMessageSendSucceeded update) => _host.OnMessageSendSucceeded(Session, update);
             private void Handle(UpdateDeleteMessages update) => _host.OnDeleteMessages(Session, update);
-            private void Handle(UpdateChatAction update) => _host.OnChatAction(Session, update);
 
             public void Dispose()
             {
@@ -158,7 +157,6 @@ namespace Telegram.VirtualBuffer
         private MediaPlayer _previewPlayer;
         private bool _previewPlaying;
         private Task<WindowContext> _activeWindow;
-        private string _lastSpokenActionText;
         private int _activationEpoch;
         private bool _started;
         private bool _active;
@@ -504,10 +502,13 @@ namespace Telegram.VirtualBuffer
                 await Task.WhenAny(VisualUtilities.WaitForCompositionRenderedAsync(), Task.Delay(500));
 
                 // The message list reuses its items, so the same element can now be a message of this chat.
+                long focusedId = 0;
                 if (FocusManagerEx.TryGetFocusedElement(window.XamlRoot) is UIElement element
-                    && (TryGetFocusedMessage(element, out long focusedChatId, out _) ? focusedChatId == chat.Id : element != before))
+                    && (TryGetFocusedMessage(element, out long focusedChatId, out focusedId) ? focusedChatId == chat.Id : element != before))
                 {
-                    focused = FrameworkElementAutomationPeer.CreatePeerForElement(element)?.GetName();
+                    focused = focusedId > 0 && await SendWithTimeoutAsync(session.ClientService, new GetMessageLocally(chat.Id, focusedId), 500) is Message message
+                        ? await FormatMessageForSpeechAsync(session, message, includeChatTitle: false)
+                        : FrameworkElementAutomationPeer.CreatePeerForElement(element)?.GetName();
                 }
             }
 
@@ -1137,6 +1138,16 @@ namespace Telegram.VirtualBuffer
                 return buffer;
             }
 
+            if (session.ClientService.TryGetChat(chatId, out Chat chat))
+            {
+                if (chat.Type is ChatTypeBasicGroup basicGroup)
+                {
+                    await SendWithTimeoutAsync(session.ClientService, new GetBasicGroupFullInfo(basicGroup.BasicGroupId), 1000);
+                }
+
+                new MessageDelegate(session.ClientService, session.Settings).UpdateAdministrators(chat);
+            }
+
             var response = await session.ClientService.SendAsync(new GetChatHistory(chatId, 0, 0, 50, false));
             if (response is Messages result)
             {
@@ -1232,7 +1243,7 @@ namespace Telegram.VirtualBuffer
             buffer.Messages.AddRange(byId.Values.OrderBy(m => m.Id));
         }
 
-        private async Task<string> FormatMessageForSpeechAsync(ISession session, Message message)
+        private async Task<string> FormatMessageForSpeechAsync(ISession session, Message message, bool includeChatTitle = true)
         {
             MessageSender replyToSender = null;
             string replyToOriginTitle = null;
@@ -1261,27 +1272,75 @@ namespace Telegram.VirtualBuffer
                 replyToSender = new MessageSenderChat(replyToStory.StoryPosterChatId);
             }
 
-            return FormatMessageForSpeech(session.ClientService, message, replyToSender, replyToOriginTitle);
+            return FormatMessageForSpeech(session, message, replyToSender, replyToOriginTitle, includeChatTitle);
         }
 
         private static string FormatMessageForSpeech(
-            IClientService clientService,
+            ISession session,
             Message message,
             MessageSender replyToSender = null,
-            string replyToOriginTitle = null)
+            string replyToOriginTitle = null,
+            bool includeChatTitle = true)
         {
+            var clientService = session.ClientService;
             var chat = clientService.GetChat(message.ChatId);
             if (chat != null)
             {
-                var wrapper = new MessageWithOwner(clientService, message, chat);
-                string bubbleName = MessageBubble.GetAutomationName(wrapper, replyToSender, replyToOriginTitle);
+                var parts = AppSettings.VirtualBufferMessageFormatParts;
+                var viewModel = new MessageViewModel(clientService, null as IMessageDelegate, chat, null, null, message);
+
+                string role = parts.HasFlag(MessageAnnouncementParts.Role) ? GetRole(session, viewModel) : null;
+                string linkDescription = parts.HasFlag(MessageAnnouncementParts.LinkDescription) && message.Content is MessageText { LinkPreview: LinkPreview linkPreview }
+                    ? WebPageContent.GetAutomationName(linkPreview)
+                    : null;
+
+                string bubbleName = MessageBubble.GetAutomationName(
+                    viewModel,
+                    replyToSender,
+                    replyToOriginTitle,
+                    role,
+                    linkDescription: linkDescription,
+                    includeUnread: parts.HasFlag(MessageAnnouncementParts.NotSeen),
+                    includeRead: false,
+                    includeReactions: parts.HasFlag(MessageAnnouncementParts.Reactions));
                 if (!string.IsNullOrWhiteSpace(bubbleName))
                 {
-                    return bubbleName;
+                    string senderName = GetSenderName(clientService, chat, viewModel, parts, includeChatTitle);
+                    return senderName == null ? bubbleName : $"{senderName}. {bubbleName}";
                 }
             }
 
             return Automation.GetDescription(clientService, message) ?? string.Empty;
+        }
+
+        private static string GetRole(ISession session, MessageViewModel message)
+        {
+            if (message.SenderId is not MessageSenderUser sender)
+            {
+                return null;
+            }
+
+            // Unigram's title is "admin" for the ordinary members of a basic group too.
+            string title = new MessageDelegate(session.ClientService, session.Settings).GetAdminTitle(message, sender.UserId, out ChatMemberRank rank);
+            return rank == ChatMemberRank.Other ? message.SenderTag : title;
+        }
+
+        // Only where the message's own text leaves the sender out.
+        private static string GetSenderName(IClientService clientService, Chat chat, MessageViewModel message, MessageAnnouncementParts parts, bool includeChatTitle)
+        {
+            if (message.IsSaved || message.IsChannelPost || message.Content.IsService())
+            {
+                return null;
+            }
+
+            if (message.IsOutgoing)
+            {
+                return parts.HasFlag(MessageAnnouncementParts.SentName) ? Strings.FromYou : null;
+            }
+
+            return includeChatTitle && parts.HasFlag(MessageAnnouncementParts.ReceivedName) && chat.Type is (ChatTypePrivate or ChatTypeSecret)
+                ? clientService.GetTitle(chat)
+                : null;
         }
 
         private VirtualBufferComposeViewModel CreateComposeViewModel(ISession session, Chat chat, MessageTopic topic = null, long replyToMessageId = 0)
@@ -1409,7 +1468,7 @@ namespace Telegram.VirtualBuffer
                     title += $" - {chatTitle}";
                 }
 
-                header = $"{chatTitle} — {FormatMessageForSpeech(clientService, replyTo)}";
+                header = $"{chatTitle} — {FormatMessageForSpeech(session, replyTo, includeChatTitle: false)}";
             }
 
             var viewModel = CreateComposeViewModel(session, chat, topic, replyToId);
@@ -1860,6 +1919,17 @@ namespace Telegram.VirtualBuffer
                     return;
                 }
 
+                // UnigramPlus reads new messages of the chat that is open in front.
+                if (GetWindowState() == VirtualBufferWindowState.Foreground
+                    && WindowContext.Active.GetNavigationService() is { } navigation
+                    && navigation.Session?.Id == session.Id
+                    && navigation.GetChatFromBackStack(currentPageOnly: true) is var open
+                    && open.ChatId == chat.Id
+                    && (open.MessageTopic == null || open.MessageTopic.AreTheSame(msg.TopicId)))
+                {
+                    return;
+                }
+
                 if ((!isMentionOrReply && await IsTopicMutedAsync(session, chat, msg)) || !_active)
                 {
                     return;
@@ -1912,7 +1982,7 @@ namespace Telegram.VirtualBuffer
             }
 
             string text = session.Settings.Notifications.ShowText
-                ? FormatMessageForSpeech(session.ClientService, message)
+                ? FormatMessageForSpeech(session, message, includeChatTitle: false)
                 : Strings.YouHaveNewMessage;
 
             return $"{session.ClientService.GetTitle(chat)}: {text}";
@@ -1976,51 +2046,6 @@ namespace Telegram.VirtualBuffer
                 var deletedSet = new HashSet<long>(update.MessageIds);
                 _state.RevalidateCursorAfterDeletion(session.Id, update.ChatId, previousIds, deletedSet);
                 buffer.Messages.RemoveAll(m => deletedSet.Contains(m.Id));
-            });
-        }
-
-        private void OnChatAction(ISession session, UpdateChatAction update)
-        {
-            _dispatcher?.TryEnqueue(() =>
-            {
-                if (!_active || !AppSettings.VirtualBufferSpeakChatActions || update == null)
-                {
-                    return;
-                }
-
-                if (session.Id != _state.ActiveSessionId || update.ChatId != _state.SelectedChatId)
-                {
-                    return;
-                }
-
-                if (update.Action is ChatActionCancel)
-                {
-                    _lastSpokenActionText = null;
-                    return;
-                }
-
-                if (!session.ClientService.TryGetChat(update.ChatId, out Chat chat))
-                {
-                    return;
-                }
-
-                if (session.ClientService.Notifications.IsMuted(chat) || !CanShowName(session, chat))
-                {
-                    return;
-                }
-
-                var actions = session.ClientService.GetChatActions(update.ChatId);
-                if (actions == null || actions.Count == 0)
-                {
-                    return;
-                }
-
-                string text = InputChatActionManager.GetTypingString(chat.Type, actions, session.ClientService, out _);
-                if (!string.IsNullOrWhiteSpace(text) && !string.Equals(text, _lastSpokenActionText, StringComparison.Ordinal))
-                {
-                    _lastSpokenActionText = text;
-                    Speak(text, isHotkeyReply: false);
-                }
             });
         }
 

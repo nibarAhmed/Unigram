@@ -349,7 +349,11 @@ namespace Telegram.Controls.Messages
             string replyToOriginTitle = null,
             string adminTag = null,
             ReactionsPanel reactions = null,
-            ReactionsPanel mediaReactions = null)
+            ReactionsPanel mediaReactions = null,
+            string linkDescription = null,
+            bool includeUnread = true,
+            bool includeRead = true,
+            bool includeReactions = true)
         {
             if (message?.Chat == null)
             {
@@ -418,7 +422,7 @@ namespace Telegram.Controls.Messages
                 else if (message.Id <= lastReadOutboxMessageId && message.IsOutgoing && !message.IsChannelPost)
                 {
                 }
-                else if (message.IsOutgoing && !message.IsChannelPost)
+                else if (includeUnread && message.IsOutgoing && !message.IsChannelPost)
                 {
                     builder.Append(Strings.AccDescrMsgUnread);
                     builder.Append(". ");
@@ -466,6 +470,11 @@ namespace Telegram.Controls.Messages
             }
 
             builder.Append(Automation.GetSummary(message, true));
+
+            if (!string.IsNullOrEmpty(linkDescription))
+            {
+                builder.Append($"{linkDescription}, ");
+            }
 
             if (!string.IsNullOrEmpty(message.AuthorSignature))
             {
@@ -515,7 +524,7 @@ namespace Telegram.Controls.Messages
             else if (message.SendingState is MessageSendingStatePending)
             {
             }
-            else if (message.Id <= lastReadOutboxMessageId && message.IsOutgoing && !message.IsChannelPost)
+            else if (includeRead && message.Id <= lastReadOutboxMessageId && message.IsOutgoing && !message.IsChannelPost)
             {
                 builder.Append(". ");
                 builder.Append(Strings.AccDescrMsgRead);
@@ -546,7 +555,7 @@ namespace Telegram.Controls.Messages
             {
                 AppendReactions(builder, mediaReactions);
             }
-            else if (reactions == null && mediaReactions == null && message.InteractionInfo?.Reactions?.Reactions is { Count: > 0 } interactionReactions)
+            else if (includeReactions && reactions == null && mediaReactions == null && message.InteractionInfo?.Reactions?.Reactions is { Count: > 0 } interactionReactions)
             {
                 foreach (var reaction in interactionReactions)
                 {

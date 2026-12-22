@@ -82,7 +82,7 @@
     <WindowsAppSDKVerifyWinrtRuntimeVersion Condition="'$(TelegramCsWinRT)' == '3'">false</WindowsAppSDKVerifyWinrtRuntimeVersion>
 
     <AssemblyTitle>Telegram</AssemblyTitle>
-    <Product>Telegram</Product>
+    <Product>Unigram</Product>
     <Copyright>Copyright ©  2015</Copyright>
 
     <!-- WINUI3 is the constant the shared sources switch on for the UI framework, and UNPACKAGED

@@ -32,6 +32,11 @@ namespace Telegram.VirtualBuffer
             SpeechModeComboBox.Items.Add(Strings.VirtualBufferSpeechModeMentionsRepliesPrivate);
             SpeechModeComboBox.Items.Add(Strings.FilterMuted);
 
+            SenderNameComboBox.Items.Add(Strings.VirtualBufferSenderNameNone);
+            SenderNameComboBox.Items.Add(Strings.VirtualBufferSenderNameSent);
+            SenderNameComboBox.Items.Add(Strings.VirtualBufferSenderNameReceived);
+            SenderNameComboBox.Items.Add(Strings.VirtualBufferSenderNameAll);
+
             LoadValues();
         }
 
@@ -42,7 +47,6 @@ namespace Telegram.VirtualBuffer
             {
                 EnableCheckBox.IsChecked = AppSettings.VirtualBufferEnabled;
                 ShowNotificationsCheckBox.IsChecked = AppSettings.VirtualBufferShowToasts;
-                SpeakActionsCheckBox.IsChecked = AppSettings.VirtualBufferSpeakChatActions;
                 SpeechModeComboBox.SelectedIndex = (int)AppSettings.VirtualBufferSpeechMode;
                 UseUnigramChatFormatCheckBox.IsChecked = AppSettings.VirtualBufferUseUnigramChatFormat;
                 var parts = AppSettings.VirtualBufferChatFormatParts;
@@ -54,6 +58,13 @@ namespace Telegram.VirtualBuffer
                 ChatPartDraftCheckBox.IsChecked = parts.HasFlag(ChatAnnouncementParts.Draft);
                 ChatPartLastMessageCheckBox.IsChecked = parts.HasFlag(ChatAnnouncementParts.LastMessage);
                 ChatPartTimeCheckBox.IsChecked = parts.HasFlag(ChatAnnouncementParts.Time);
+
+                var messageParts = AppSettings.VirtualBufferMessageFormatParts;
+                SenderNameComboBox.SelectedIndex = (int)(messageParts & MessageAnnouncementParts.SenderName);
+                MessagePartReactionsCheckBox.IsChecked = messageParts.HasFlag(MessageAnnouncementParts.Reactions);
+                MessagePartLinksCheckBox.IsChecked = messageParts.HasFlag(MessageAnnouncementParts.LinkDescription);
+                MessagePartRolesCheckBox.IsChecked = messageParts.HasFlag(MessageAnnouncementParts.Role);
+                MessagePartNotSeenCheckBox.IsChecked = messageParts.HasFlag(MessageAnnouncementParts.NotSeen);
                 UpdateEnabledState();
             }
             finally
@@ -67,7 +78,6 @@ namespace Telegram.VirtualBuffer
             bool enabled = AppSettings.VirtualBufferEnabled;
             bool customFormatEnabled = enabled && !AppSettings.VirtualBufferUseUnigramChatFormat;
             ShowNotificationsCheckBox.IsEnabled = enabled;
-            SpeakActionsCheckBox.IsEnabled = enabled;
             SpeechModeComboBox.IsEnabled = enabled;
             UseUnigramChatFormatCheckBox.IsEnabled = enabled;
             ChatPartTypeCheckBox.IsEnabled = customFormatEnabled;
@@ -78,6 +88,11 @@ namespace Telegram.VirtualBuffer
             ChatPartDraftCheckBox.IsEnabled = customFormatEnabled;
             ChatPartLastMessageCheckBox.IsEnabled = customFormatEnabled;
             ChatPartTimeCheckBox.IsEnabled = customFormatEnabled;
+            SenderNameComboBox.IsEnabled = enabled;
+            MessagePartReactionsCheckBox.IsEnabled = enabled;
+            MessagePartLinksCheckBox.IsEnabled = enabled;
+            MessagePartRolesCheckBox.IsEnabled = enabled;
+            MessagePartNotSeenCheckBox.IsEnabled = enabled;
             ShortcutsButton.IsEnabled = enabled;
         }
 
@@ -100,16 +115,6 @@ namespace Telegram.VirtualBuffer
             }
 
             AppSettings.VirtualBufferShowToasts = ShowNotificationsCheckBox.IsChecked == true;
-        }
-
-        private void SpeakActionsCheckBox_Changed(object sender, RoutedEventArgs e)
-        {
-            if (_loading)
-            {
-                return;
-            }
-
-            AppSettings.VirtualBufferSpeakChatActions = SpeakActionsCheckBox.IsChecked == true;
         }
 
         private void SpeechModeComboBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -151,6 +156,23 @@ namespace Telegram.VirtualBuffer
             if (ChatPartTimeCheckBox.IsChecked == true) parts |= ChatAnnouncementParts.Time;
 
             AppSettings.VirtualBufferChatFormatParts = parts;
+        }
+
+        private void MessagePart_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_loading || SenderNameComboBox.SelectedIndex < 0)
+            {
+                return;
+            }
+
+            // The items are in the order of the SentName and ReceivedName bits.
+            var parts = (MessageAnnouncementParts)SenderNameComboBox.SelectedIndex;
+            if (MessagePartReactionsCheckBox.IsChecked == true) parts |= MessageAnnouncementParts.Reactions;
+            if (MessagePartLinksCheckBox.IsChecked == true) parts |= MessageAnnouncementParts.LinkDescription;
+            if (MessagePartRolesCheckBox.IsChecked == true) parts |= MessageAnnouncementParts.Role;
+            if (MessagePartNotSeenCheckBox.IsChecked == true) parts |= MessageAnnouncementParts.NotSeen;
+
+            AppSettings.VirtualBufferMessageFormatParts = parts;
         }
 
         private void ShortcutsButton_Click(object sender, RoutedEventArgs e)
