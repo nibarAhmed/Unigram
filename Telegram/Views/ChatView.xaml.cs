@@ -40,6 +40,9 @@ using Telegram.Td.Api;
 using Telegram.ViewModels;
 using Telegram.ViewModels.Chats;
 using Telegram.ViewModels.Delegates;
+#if WINUI3
+using Telegram.VirtualBuffer;
+#endif
 using Telegram.Views.Business;
 using Telegram.Views.Popups;
 using Telegram.Views.Settings;
@@ -3191,6 +3194,10 @@ namespace Telegram.Views
                     muted ? Icons.Speaker3 : Icons.SpeakerOff, destructive: !muted);
 
                 flyout.Items.Add(mute);
+
+#if WINUI3
+                flyout.CreateGroupPresenceItem(ViewModel.Session, chat);
+#endif
             }
 
             //if (currentUser == null || !currentUser.IsSelf)

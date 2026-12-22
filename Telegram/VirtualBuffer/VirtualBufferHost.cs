@@ -104,6 +104,7 @@ namespace Telegram.VirtualBuffer
         {
             private readonly VirtualBufferHost _host;
             public ISession Session { get; }
+            public GroupPresence Presence { get; }
 
             public SessionSubscription(VirtualBufferHost host, ISession session)
             {
@@ -120,6 +121,8 @@ namespace Telegram.VirtualBuffer
                     .Subscribe<UpdateMessageSendFailed>(Handle)
                     .Subscribe<UpdateDeleteMessages>(Handle)
                     .Subscribe<UpdateChatLastMessage>(Handle);
+
+                Presence = new GroupPresence(host, session, host._dispatcher);
             }
 
             private void Handle(UpdateNewMessage update) => _host.OnNewMessage(Session, update);
@@ -149,6 +152,7 @@ namespace Telegram.VirtualBuffer
             public void Dispose()
             {
                 Session.Aggregator.Unsubscribe(this);
+                Presence.Dispose();
             }
         }
 
@@ -480,7 +484,7 @@ namespace Telegram.VirtualBuffer
             return active;
         }
 
-        private VirtualBufferWindowState GetWindowState()
+        internal VirtualBufferWindowState GetWindowState()
         {
             if (_hotkeys?.IsSessionLocked == true || LifetimeService.Current.Passcode.IsLockscreenRequired)
             {
@@ -772,7 +776,7 @@ namespace Telegram.VirtualBuffer
             return false;
         }
 
-        private SpeechRoute Speak(string text, bool isHotkeyReply)
+        internal SpeechRoute Speak(string text, bool isHotkeyReply)
         {
             if (string.IsNullOrWhiteSpace(text))
             {
@@ -1266,7 +1270,7 @@ namespace Telegram.VirtualBuffer
             Speak(prefix + summary, isHotkeyReply: true);
         }
 
-        private static async Task<Td.Api.Object> SendWithTimeoutAsync(IClientService clientService, Function function, int timeoutMs)
+        internal static async Task<Td.Api.Object> SendWithTimeoutAsync(IClientService clientService, Function function, int timeoutMs)
         {
             var sendTask = clientService.SendAsync(function);
             var completed = await Task.WhenAny(sendTask, Task.Delay(timeoutMs));
@@ -2090,6 +2094,14 @@ namespace Telegram.VirtualBuffer
                 _state.SyncFocusedMessage(session.Id, chatId, messageId);
                 await FollowMessageAsync(session, chatId, messageId);
             });
+        }
+
+        public async void ToggleGroupPresence(ISession session, Chat chat)
+        {
+            if (_subscriptions.TryGetValue(session.Id, out var subscription))
+            {
+                await subscription.Presence.ToggleAsync(chat);
+            }
         }
 
         private void HandleCycleNotificationMode()

@@ -36,6 +36,9 @@ using Telegram.Td.Api;
 using Telegram.ViewModels;
 using Telegram.ViewModels.Delegates;
 using Telegram.ViewModels.Drawers;
+#if WINUI3
+using Telegram.VirtualBuffer;
+#endif
 using Telegram.Views.Create;
 using Telegram.Views.Host;
 using Telegram.Views.News;
@@ -4147,6 +4150,10 @@ namespace Telegram.Views
 
                 flyout.Items.Add(mute);
             }
+
+#if WINUI3
+            flyout.CreateGroupPresenceItem(ViewModel.Session, chat);
+#endif
 
             flyout.CreateFlyoutItem(DialogMark_Loaded, viewModel.MarkChatAsRead, chat, chat.IsUnread() ? Strings.MarkAsRead : Strings.MarkAsUnread, chat.IsUnread() ? Icons.MarkAsRead : Icons.MarkAsUnread);
             flyout.CreateFlyoutItem(DialogClear_Loaded, viewModel.ClearChat, chat, Strings.ClearHistory, Icons.Broom);

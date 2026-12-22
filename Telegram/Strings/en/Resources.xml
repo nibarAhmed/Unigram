@@ -14130,4 +14130,12 @@
     <string name="VirtualBufferCallMuted">Call muted</string>
     <string name="VirtualBufferCallUnmuted">Call unmuted</string>
     <string name="VirtualBufferShortcutConflict">Could not register global shortcuts: {0}</string>
+    <string name="VirtualBufferPresenceTurnOn">Announce who is online</string>
+    <string name="VirtualBufferPresenceTurnOff">Stop announcing who is online</string>
+    <string name="VirtualBufferPresenceTurnedOn">Announcing who is online</string>
+    <string name="VirtualBufferPresenceTurnedOnMuted">Turned on, but nobody is announced while the group or speech is muted</string>
+    <string name="VirtualBufferPresenceTurnedOff">No longer announcing who is online</string>
+    <string name="VirtualBufferPresenceMembersHidden">Can\'t announce who is online, because the members of this group could not be loaded</string>
+    <string name="VirtualBufferPresenceOnline">{0} is online</string>
+    <string name="VirtualBufferPresenceOffline">{0} is offline</string>
 </resources>

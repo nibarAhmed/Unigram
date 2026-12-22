@@ -71,6 +71,12 @@ namespace Telegram.Common
                 case SoundEffect.VideoChatLeave:
                     PlayAsset("voicechat_leave.mp3", 0, SoundCategory.VideoChat);
                     break;
+                case SoundEffect.PresenceOnline:
+                    PlayAsset("presence_online.mp3", 0, SoundCategory.Notification);
+                    break;
+                case SoundEffect.PresenceOffline:
+                    PlayAsset("presence_offline.mp3", 0, SoundCategory.Notification);
+                    break;
             }
         }
 
@@ -100,6 +106,8 @@ namespace Telegram.Common
         VoipEnd,
         VoipConnecting,
         VideoChatJoin,
-        VideoChatLeave
+        VideoChatLeave,
+        PresenceOnline,
+        PresenceOffline
     }
 }
