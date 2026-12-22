@@ -1901,23 +1901,35 @@ namespace Telegram.VirtualBuffer
                 long chatId = _state.SelectedChatId;
                 long messageId = _state.GetCursorMessageId(chatId);
                 var navigation = await SwitchToMainAsync(session);
+                var window = WindowContext.Main;
 
                 if (navigation != null && navigation.GetChatFromBackStack()?.ChatId != chatId && session.ClientService.TryGetChat(chatId, out Chat chat))
                 {
-                    navigation.NavigateToChat(chat, force: false, clearBackStack: true);
-                    await Task.WhenAny(VisualUtilities.WaitForCompositionRenderedAsync(), Task.Delay(500));
-
-                    // A window rebuilt from the tray has no UIA listeners at first. Until it does, ScrollToItem
-                    // moves no focus and ChatView queues focus for the composer, 100 ms later.
-                    if (!AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+                    // A window rebuilt from the tray has no UIA listeners at first, and a chat opened
+                    // before it does focuses the composer.
+                    for (int i = 0; i < 20 && !AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged); i++)
                     {
-                        for (int i = 0; i < 20 && !AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged); i++)
-                        {
-                            await Task.Delay(50);
-                        }
-
-                        await Task.Delay(200);
+                        await Task.Delay(50);
                     }
+
+                    // Pressing the key again closes the window without waiting for this.
+                    if (WindowContext.Main != window)
+                    {
+                        return;
+                    }
+
+                    navigation.NavigateToChat(chat, messageId > 0 ? messageId : null, force: false, clearBackStack: true);
+
+                    for (int i = 0; i < 20 && GetWindowPosition(window) is var position && (position.ChatId != chatId || position.MessageId == 0); i++)
+                    {
+                        await Task.Delay(50);
+                    }
+                }
+
+                if (messageId == 0)
+                {
+                    SyncFromOpenWindow();
+                    return;
                 }
 
                 _state.SyncFocusedMessage(session.Id, chatId, messageId);
