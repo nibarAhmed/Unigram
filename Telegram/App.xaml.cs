@@ -113,6 +113,10 @@ namespace Telegram
             TaskbarButton.OnWindowActivated(window, active);
 #endif
 
+#if WINUI3
+            VirtualBuffer.VirtualBufferHost.Current.OnWindowActivated(window, active);
+#endif
+
             var navigation = window.GetNavigationService();
             if (navigation != null)
             {
