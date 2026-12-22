@@ -91,6 +91,7 @@ namespace Telegram.VirtualBuffer
             public bool HasMoreOlderHistory { get; set; } = true;
             public bool HasMoreNewerHistory { get; set; }
             public bool InitialLoaded { get; set; }
+            public (long DividerId, long MessageBelowId) FocusedDivider { get; set; }
         }
 
         private sealed class SessionSubscription : IDisposable
@@ -153,6 +154,7 @@ namespace Telegram.VirtualBuffer
         private readonly SemaphoreSlim _navGate = new(1, 1);
         private readonly SemaphoreSlim _announceGate = new(1, 1);
         private WindowPosition _notFollowedFrom;
+        private WindowPosition _lateOpen;
 
         private DispatcherQueue _dispatcher;
         private GlobalHotkeyManager _hotkeys;
@@ -306,10 +308,46 @@ namespace Telegram.VirtualBuffer
             _notFollowedFrom = default;
 
             // While a step is still being followed, the window is behind the buffer.
-            if (_navGate.CurrentCount > 0 && GetWindowState() != VirtualBufferWindowState.Locked)
+            if (_navGate.CurrentCount > 0 && GetWindowState() != VirtualBufferWindowState.Locked && !TryFinishLateOpen(e.NewFocusedElement))
             {
                 SyncFromOpenWindow();
             }
+        }
+
+        // A chat that was slow to load focuses the message it was opened at, but the buffer may have moved on.
+        private bool TryFinishLateOpen(DependencyObject focused)
+        {
+            if (_lateOpen == default)
+            {
+                return false;
+            }
+
+            while (focused is UIElement and not ChatHistoryViewItem)
+            {
+                focused = VisualTreeHelper.GetParent(focused);
+            }
+
+            if (focused is not ChatHistoryViewItem)
+            {
+                return false;
+            }
+
+            var position = GetWindowPosition(WindowContext.Active);
+
+            var opened = position with { MessageId = 0 } == _lateOpen;
+            _lateOpen = default;
+
+            if (!opened
+                || GetActiveSession() is not { } session
+                || session.Id != position.SessionId
+                || _state.SelectedChatId != position.ChatId
+                || _state.GetCursorMessageId(position.ChatId) == 0)
+            {
+                return false;
+            }
+
+            _ = RunSerializedNavAsync(() => FollowMessageAsync(session, position.ChatId, _state.GetCursorMessageId(position.ChatId)));
+            return true;
         }
 
         private void OnSessionsChanged(object sender, EventArgs e)
@@ -430,12 +468,45 @@ namespace Telegram.VirtualBuffer
                 }
 
                 _notFollowedFrom = default;
+                NoteFocusedDivider(WindowContext.Active, position);
                 _state.SyncOpenChat(position.SessionId, position.ChatId, position.MessageId);
             }
             catch (Exception ex)
             {
                 Logger.Error(ex);
             }
+        }
+
+        private void NoteFocusedDivider(WindowContext window, WindowPosition position)
+        {
+            if (position.MessageId < 0 && window.GetNavigationService().Frame?.Content is ChatPage { ViewModel: { } viewModel })
+            {
+                var below = viewModel.Items
+                    .SkipWhile(x => GetTimelineId(x) != position.MessageId)
+                    .FirstOrDefault(x => x.Id > 0);
+                GetOrCreateBuffer(position.SessionId, position.ChatId).FocusedDivider = (position.MessageId, below?.Id ?? 0);
+            }
+        }
+
+        // Dates have no message of their own, so history is loaded around the first message below them.
+        private long GetMessageToLoad(int sessionId, long chatId, long timelineId)
+        {
+            if (timelineId >= 0)
+            {
+                return timelineId;
+            }
+
+            var buffer = GetOrCreateBuffer(sessionId, chatId);
+            return buffer.FocusedDivider.DividerId == timelineId
+                ? buffer.FocusedDivider.MessageBelowId
+                : buffer.Messages.Find(x => GetDateDividerId(Formatter.ToLocalTime(x.Date).Date) == timelineId)?.Id ?? 0;
+        }
+
+        private static long GetTimelineId(MessageWithOwner message)
+        {
+            return message.Content is MessageHeaderDate headerDate
+                ? GetDateDividerId(Formatter.ToLocalTime(headerDate.Date).Date)
+                : message.Id;
         }
 
         private static WindowPosition GetWindowPosition(WindowContext window)
@@ -527,6 +598,7 @@ namespace Telegram.VirtualBuffer
             if (position.ChatId == chat.Id)
             {
                 _notFollowedFrom = default;
+                NoteFocusedDivider(window, position);
                 _state.SyncFocusedMessage(position.SessionId, position.ChatId, position.MessageId);
             }
             else
@@ -544,17 +616,19 @@ namespace Telegram.VirtualBuffer
             var window = GetWindowToFollow(session);
             var before = GetWindowPosition(window ?? WindowContext.Active);
 
+            long loadId = GetMessageToLoad(session.Id, chatId, messageId);
+
             if (window != null
-                && messageId > 0
+                && loadId > 0
                 && before != target
                 && window.GetNavigationService().Frame?.Content is ChatPage { ViewModel: { Type: DialogType.History, TopicId: null } viewModel }
                 && viewModel.ChatId == chatId)
             {
-                var key = viewModel.GetKey(chatId, messageId);
+                var key = viewModel.GetKey(chatId, loadId);
                 bool loaded = viewModel.Items.TryGetValue(key, out MessageViewModel item);
                 if (!loaded)
                 {
-                    await viewModel.LoadMessageSliceAsync(null, messageId, disableAnimation: true);
+                    await viewModel.LoadMessageSliceAsync(null, loadId, disableAnimation: true);
                     viewModel.Items.TryGetValue(key, out item);
                 }
 
@@ -566,11 +640,46 @@ namespace Telegram.VirtualBuffer
                     history.ScrollToItem(item, VerticalAlignment.Center, new MessageBubbleHighlightOptions(highlight: false), disableAnimation: true, tsc: scrolled);
                     await Task.WhenAny(scrolled.Task, Task.Delay(1000));
                 }
+
+                if (messageId < 0)
+                {
+                    await FocusDividerAsync(viewModel, messageId);
+                }
             }
 
             var after = GetWindowPosition(window ?? WindowContext.Active);
             _notFollowedFrom = after == target ? default : after;
+            if (after == target)
+            {
+                _lateOpen = default;
+            }
+
             return after == target && before != target;
+        }
+
+        // ScrollToItem only finds items that have a message id.
+        private static async Task FocusDividerAsync(DialogViewModel viewModel, long dividerId)
+        {
+            // The first date of a chat is only added once loading the messages above it finds none.
+            MessageViewModel divider = null;
+            for (int i = 0; i < 20 && (divider = viewModel.Items.FirstOrDefault(x => GetTimelineId(x) == dividerId)) == null; i++)
+            {
+                await Task.Delay(50);
+            }
+
+            var history = viewModel.HistoryField;
+            if (history == null || divider == null)
+            {
+                return;
+            }
+
+            if (history.ContainerFromItem(divider) == null)
+            {
+                history.ScrollIntoView(divider);
+                await Task.WhenAny(VisualUtilities.WaitForCompositionRenderedAsync(), Task.Delay(500));
+            }
+
+            (history.ContainerFromItem(divider) as ChatHistoryViewItem)?.Focus(FocusState.Keyboard);
         }
 
         private static bool TryGetFocusedMessage(DependencyObject element, out long chatId, out long messageId)
@@ -585,6 +694,15 @@ namespace Telegram.VirtualBuffer
                     return true;
                 }
 
+                // Dates and the unread marker.
+                var header = current as MessageService ?? (current as ChatHistoryViewItem)?.ContentTemplateRoot as MessageService;
+                if (header?.Message is { Id: 0 } headerMsg)
+                {
+                    chatId = headerMsg.ChatId;
+                    messageId = GetTimelineId(headerMsg);
+                    return messageId != 0;
+                }
+
                 if (current is ChatHistoryViewItem item)
                 {
                     if (item.ContentTemplateRoot is MessageSelector { Message: MessageWithOwner rootMsg })
@@ -597,9 +715,7 @@ namespace Telegram.VirtualBuffer
                     if (item.Content is MessageWithOwner contentMsg)
                     {
                         chatId = contentMsg.ChatId;
-                        messageId = contentMsg.Content is MessageHeaderDate headerDate
-                            ? GetDateDividerId(Formatter.ToLocalTime(headerDate.Date).Date)
-                            : contentMsg.Id;
+                        messageId = GetTimelineId(contentMsg);
                         return messageId != 0;
                     }
                 }
@@ -1103,13 +1219,12 @@ namespace Telegram.VirtualBuffer
             int direction = edge != 0 ? edge : delta;
             string prefix = BoundaryPrefix(nav, direction, direction < 0 ? buffer.HasMoreOlderHistory : buffer.HasMoreNewerHistory);
 
-            // Unigram can't move focus to a date header, so this only notes where the window stayed.
             bool followed = await FollowMessageAsync(session, chatId, landed.Id);
 
             if (landed.DividerDate.HasValue)
             {
                 string dividerText = Formatter.DayGrouping(landed.DividerDate.Value);
-                Speak(prefix + dividerText, isHotkeyReply: true);
+                Speak(prefix + (followed ? null : dividerText), isHotkeyReply: true);
                 return;
             }
 
@@ -1130,9 +1245,10 @@ namespace Telegram.VirtualBuffer
         private async Task<ChatMessageBuffer> EnsureMessagesAroundCursorAsync(ISession session, long chatId, long cursorId)
         {
             var buffer = GetOrCreateBuffer(session.Id, chatId);
-            if (cursorId > 0 && !buffer.Messages.Any(m => m.Id == cursorId))
+            long loadId = GetMessageToLoad(session.Id, chatId, cursorId);
+            if (loadId > 0 && !buffer.Messages.Any(m => m.Id == loadId))
             {
-                var response = await SendWithTimeoutAsync(session.ClientService, new GetChatHistory(chatId, cursorId, -25, 50, false), 5000);
+                var response = await SendWithTimeoutAsync(session.ClientService, new GetChatHistory(chatId, loadId, -25, 50, false), 5000);
                 if (response is Messages result && result.MessagesValue.Count > 0)
                 {
                     buffer.Messages.Clear();
@@ -1875,6 +1991,8 @@ namespace Telegram.VirtualBuffer
 
         private async Task HandleShowWindowAsync()
         {
+            _lateOpen = default;
+
             if (WindowContext.Main is { } main && Win32.GetForegroundWindow() == (IntPtr)main.Handle)
             {
                 if (SystemTray.IsShowing())
@@ -1918,11 +2036,17 @@ namespace Telegram.VirtualBuffer
                         return;
                     }
 
-                    navigation.NavigateToChat(chat, messageId > 0 ? messageId : null, force: false, clearBackStack: true);
+                    long loadId = GetMessageToLoad(session.Id, chatId, messageId);
+                    navigation.NavigateToChat(chat, loadId > 0 ? loadId : null, force: false, clearBackStack: true);
 
                     for (int i = 0; i < 20 && GetWindowPosition(window) is var position && (position.ChatId != chatId || position.MessageId == 0); i++)
                     {
                         await Task.Delay(50);
+                    }
+
+                    if (GetWindowPosition(window).MessageId == 0 && navigation.Frame?.Content is ChatPage { ViewModel.IsLoading: true })
+                    {
+                        _lateOpen = new WindowPosition(session.Id, chatId, 0);
                     }
                 }
 
