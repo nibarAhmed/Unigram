@@ -14061,7 +14061,7 @@
     <string name="VirtualBufferSpeakChatActionsToggle">Speak typing and recording in current chat</string>
     <string name="VirtualBufferOnlineHeader">Online status</string>
     <string name="VirtualBufferStayOnlineToggle">Stay online while active at PC</string>
-    <string name="VirtualBufferStayOnlineFooter">While you use this PC, you appear online and your other devices stay quiet, even when Telegram is in the background. When you lock the PC or stop using it for this long, their notifications resume.</string>
+    <string name="VirtualBufferStayOnlineFooter">While you use this PC, you appear online, even when Telegram is in the background. Your other devices may still notify you about messages you leave unread. When you lock the PC or stop using it for this long, you appear offline.</string>
     <string name="VirtualBufferIdleTimeout">Idle timeout</string>
     <string name="VirtualBufferChatFormatHeader">Chat announcement</string>
     <string name="VirtualBufferChatFormatFooter">Choose what is spoken when switching chats in the virtual buffer. Chat title is always included.</string>
