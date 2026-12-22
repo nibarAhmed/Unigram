@@ -5,12 +5,13 @@
 // file LICENSE or copy at https://www.gnu.org/licenses/gpl-3.0.txt)
 //
 
+using System;
 using Telegram.Native.Media;
 using Telegram.Td.Api;
 
 namespace Telegram.Common
 {
-    public static class SoundEffects
+    public static partial class SoundEffects
     {
         private static string _assets;
 
@@ -32,46 +33,42 @@ namespace Telegram.Common
             SoundPlayer.StopAll();
         }
 
-        public static void Play(SoundEffect effect)
+        public static void Play(SoundEffect effect, bool screenReader = true)
         {
             if (_suspended)
             {
                 return;
             }
 
-            switch (effect)
+            var (name, loopCount, category) = GetAsset(effect, screenReader);
+
+#if WINUI3
+            if (TryPlayCustom(effect, loopCount, category))
             {
-                case SoundEffect.Sent:
-                    PlayAsset("sent.mp3", 0, SoundCategory.Notification);
-                    break;
-                case SoundEffect.Received:
-                    PlayAsset("received.mp3", 0, SoundCategory.Notification);
-                    break;
-                case SoundEffect.VoipIncoming:
-                    PlayAsset("voip_incoming.mp3", -1, SoundCategory.Call);
-                    break;
-                case SoundEffect.VoipRingback:
-                    PlayAsset("voip_ringback.mp3", -1, SoundCategory.Call);
-                    break;
-                case SoundEffect.VoipConnecting:
-                    PlayAsset("voip_connecting.mp3", 0, SoundCategory.Call);
-                    break;
-                case SoundEffect.VoipBusy:
-                    PlayAsset("voip_busy.mp3", 4, SoundCategory.Call);
-                    break;
-                case SoundEffect.VoipEnd:
-                    PlayAsset("voip_end.mp3", 0, SoundCategory.Call);
-                    break;
-                case SoundEffect.VoipFailed:
-                    PlayAsset("voip_failed.mp3", 0, SoundCategory.Call);
-                    break;
-                case SoundEffect.VideoChatJoin:
-                    PlayAsset("voicechat_join.mp3", 0, SoundCategory.VideoChat);
-                    break;
-                case SoundEffect.VideoChatLeave:
-                    PlayAsset("voicechat_leave.mp3", 0, SoundCategory.VideoChat);
-                    break;
+                return;
             }
+#endif
+
+            PlayAsset(name, loopCount, category);
+        }
+
+        private static (string Name, int LoopCount, SoundCategory Category) GetAsset(SoundEffect effect, bool screenReader)
+        {
+            return effect switch
+            {
+                SoundEffect.Sent => ("sent.mp3", 0, SoundCategory.Notification),
+                SoundEffect.Received => (screenReader ? "received.mp3" : "sent.mp3", 0, SoundCategory.Notification),
+                SoundEffect.ReceivedOtherChat => ("received_other.mp3", 0, SoundCategory.Notification),
+                SoundEffect.VoipIncoming => ("voip_incoming.mp3", -1, SoundCategory.Call),
+                SoundEffect.VoipRingback => ("voip_ringback.mp3", -1, SoundCategory.Call),
+                SoundEffect.VoipConnecting => ("voip_connecting.mp3", 0, SoundCategory.Call),
+                SoundEffect.VoipBusy => ("voip_busy.mp3", 4, SoundCategory.Call),
+                SoundEffect.VoipEnd => ("voip_end.mp3", 0, SoundCategory.Call),
+                SoundEffect.VoipFailed => ("voip_failed.mp3", 0, SoundCategory.Call),
+                SoundEffect.VideoChatJoin => ("voicechat_join.mp3", 0, SoundCategory.VideoChat),
+                SoundEffect.VideoChatLeave => ("voicechat_leave.mp3", 0, SoundCategory.VideoChat),
+                _ => throw new ArgumentOutOfRangeException(nameof(effect))
+            };
         }
 
         public static void Play(File file)
@@ -100,6 +97,7 @@ namespace Telegram.Common
         VoipEnd,
         VoipConnecting,
         VideoChatJoin,
-        VideoChatLeave
+        VideoChatLeave,
+        ReceivedOtherChat
     }
 }

@@ -118,6 +118,25 @@ namespace Telegram.VirtualBuffer.Tests
         }
 
         [Fact]
+        public void IsSelectedChat_OnlyMatchesTheChatOfTheActiveAccount()
+        {
+            var state = new VirtualBufferState();
+            state.SyncSelectedChat(1, 100);
+            state.SyncSelectedChat(2, 200);
+
+            Assert.True(state.IsSelectedChat(2, 200));
+            Assert.False(state.IsSelectedChat(2, 100));
+            Assert.False(state.IsSelectedChat(1, 100));
+
+            state.SetActiveSession(1);
+            Assert.True(state.IsSelectedChat(1, 100));
+            Assert.False(state.IsSelectedChat(2, 200));
+
+            state.SetActiveSession(3);
+            Assert.False(state.IsSelectedChat(3, 0));
+        }
+
+        [Fact]
         public void SyncOpenChat_WithoutFocusedMessage_ForgetsCursorOnlyWhenTheChatChanged()
         {
             var state = new VirtualBufferState();

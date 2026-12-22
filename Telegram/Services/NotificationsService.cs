@@ -32,7 +32,10 @@ namespace Telegram.Services
     {
         Task ProcessAsync(Dictionary<string, string> data);
 
-        void PlaySound(bool sent);
+        void PlaySound(SoundEffect effect, bool screenReader = true);
+#if WINUI3
+        Task PlayOtherChatSoundAsync(Chat chat);
+#endif
 
         #region Chats related
 
@@ -242,7 +245,7 @@ namespace Telegram.Services
             var launch = string.Format(CultureInfo.InvariantCulture, "oauth={0}&amp;session={1}", Toast.ToBase64(update.Url), _clientService.SessionId);
             var date = DateTime.UtcNow.ToString("s") + "Z";
 
-            UpdateToast(Strings.BotAuthNotificationTitle, string.Format(Strings.BotAuthNotification, update.Domain, update.Location), $"{_sessionService.Id}", false, false, null, launch, 0, null, null, date, false, DateTimeOffset.Now.AddSeconds(60));
+            UpdateToast(Strings.BotAuthNotificationTitle, string.Format(Strings.BotAuthNotification, update.Domain, update.Location), $"{_sessionService.Id}", false, false, null, null, launch, 0, null, null, date, false, DateTimeOffset.Now.AddSeconds(60));
         }
 
         public async void Handle(UpdateServiceNotification update)
@@ -348,37 +351,58 @@ namespace Telegram.Services
             }
         }
 
-        private ulong _lastPlayedSent;
-        private ulong _lastPlayedReceived;
+        private readonly Dictionary<SoundEffect, ulong> _lastPlayed = new();
 
-        public void PlaySound(bool sent)
+        public void PlaySound(SoundEffect effect, bool screenReader = true)
+        {
+            if (CanPlaySound(effect))
+            {
+                Task.Run(() => SoundEffects.Play(effect, screenReader));
+            }
+        }
+
+        private bool CanPlaySound(SoundEffect effect)
         {
             if (!_settings.Notifications.InAppSounds)
             {
-                return;
+                return false;
             }
 
             var now = Logger.TickCount;
-            if (sent)
+            lock (_lastPlayed)
             {
-                if (now - _lastPlayedSent < 500)
+                if (_lastPlayed.TryGetValue(effect, out var last) && now - last < 500)
                 {
-                    return;
+                    return false;
                 }
 
-                _lastPlayedSent = now;
+                _lastPlayed[effect] = now;
+                return true;
             }
-            else
+        }
+
+        private async Task<Td.Api.File> GetSoundFileAsync(long soundId)
+        {
+            if (soundId is -1 or 0)
             {
-                if (now - _lastPlayedReceived < 500)
+                return null;
+            }
+
+            var response = await _clientService.SendAsync(new GetSavedNotificationSound(soundId));
+            if (response is NotificationSound notificationSound)
+            {
+                if (notificationSound.Sound.Local.IsDownloadingCompleted)
                 {
-                    return;
+                    return notificationSound.Sound;
                 }
 
-                _lastPlayedReceived = now;
+                // If notification sound is not yet available
+                // download it and show the notification as is.
+
+                _clientService.DownloadFile(notificationSound.Sound.Id, 32);
             }
 
-            Task.Run(() => SoundEffects.Play(sent ? SoundEffect.Sent : SoundEffect.Received));
+            return null;
         }
 
         public void Handle(UpdateActiveNotifications update)
@@ -575,7 +599,7 @@ namespace Telegram.Services
                 }
             }
 
-            UpdateAsync(chat, message, id, async () =>
+            UpdateAsync(chat, message, id, async isCurrentChat =>
             {
                 var caption = GetCaption(chat, silent);
                 var content = GetContent(chat, message);
@@ -584,27 +608,16 @@ namespace Telegram.Services
                 var dateTime = date.ToUniversalTime().ToString("s") + "Z";
                 var canReply = !(chat.Type is ChatTypeSupergroup super && super.IsChannel);
 
-                Td.Api.File soundFile = null;
-                if (soundId != -1 && soundId != 0 && !silent)
+                var noSound = silent || soundId == 0;
+                var soundFile = noSound ? null : await GetSoundFileAsync(soundId);
+                SoundEffect? soundEffect = null;
+
+#if WINUI3
+                if (!noSound)
                 {
-                    Logger.Info("Custom notification sound");
-
-                    var response = await _clientService.SendAsync(new GetSavedNotificationSound(soundId));
-                    if (response is NotificationSound notificationSound)
-                    {
-                        if (notificationSound.Sound.Local.IsDownloadingCompleted)
-                        {
-                            soundFile = notificationSound.Sound;
-                        }
-                        else
-                        {
-                            // If notification sound is not yet available
-                            // download it and show the notification as is.
-
-                            _clientService.DownloadFile(notificationSound.Sound.Id, 32);
-                        }
-                    }
+                    soundEffect = GetToastSound(isCurrentChat, soundFile != null);
                 }
+#endif
 
                 if (chat.Type is ChatTypeSecret || !showPreview || !_settings.Notifications.ShowName || LifetimeService.Current.Passcode.IsLockscreenRequired)
                 {
@@ -623,18 +636,22 @@ namespace Telegram.Services
                     canReply = false;
                 }
 
-                EnqueueToast(() => UpdateToast(caption, content, $"{_sessionService.Id}", silent, silent || soundId == 0, soundFile, launch, id, $"{groupId}", picture, dateTime, canReply));
+                EnqueueToast(() => UpdateToast(caption, content, $"{_sessionService.Id}", silent, noSound, soundFile, soundEffect, launch, id, $"{groupId}", picture, dateTime, canReply));
             });
         }
 
-        private void UpdateAsync(Chat chat, Message message, int id, Action action)
+        private void UpdateAsync(Chat chat, Message message, int id, Action<bool> action)
         {
             try
             {
                 var active = WindowContext.Active;
                 if (active == null)
                 {
-                    action();
+#if WINUI3
+                    RunWithIsCurrentChat(chat, message, action);
+#else
+                    action(false);
+#endif
                     return;
                 }
 
@@ -643,7 +660,7 @@ namespace Telegram.Services
                     var service = active.GetNavigationService();
                     if (service == null)
                     {
-                        action();
+                        action(false);
                         return;
                     }
 
@@ -663,12 +680,12 @@ namespace Telegram.Services
                         return;
                     }
 
-                    action();
+                    action(false);
                 });
             }
             catch
             {
-                action();
+                action(false);
             }
         }
 
@@ -685,7 +702,7 @@ namespace Telegram.Services
             }
         }
 
-        private void UpdateToast(string caption, string message, string account, bool suppressPopup, bool silent, Td.Api.File soundFile, string launch, int notificationId, string group, string picture, string date, bool canReply, DateTimeOffset? expirationTime = null)
+        private void UpdateToast(string caption, string message, string account, bool suppressPopup, bool silent, Td.Api.File soundFile, SoundEffect? soundEffect, string launch, int notificationId, string group, string picture, string date, bool canReply, DateTimeOffset? expirationTime = null)
         {
 #if WINUI3
             if (AppSettings.VirtualBufferEnabled && !AppSettings.VirtualBufferShowToasts)
@@ -744,7 +761,7 @@ namespace Telegram.Services
     </binding>
   </visual>
 </toast>    */
-            if (silent || soundFile != null)
+            if (silent || soundFile != null || soundEffect != null)
             {
                 xml += "<audio silent='true'/>";
             }
@@ -794,7 +811,14 @@ namespace Telegram.Services
                     Logger.Info("Suppress popup");
                 }
 
-                if (soundFile != null && !suppress && notifier.Setting == NotificationSetting.Enabled)
+                if (soundEffect is SoundEffect effect)
+                {
+                    if (notifier.Setting == NotificationSetting.Enabled)
+                    {
+                        PlaySound(effect);
+                    }
+                }
+                else if (soundFile != null && !suppress && notifier.Setting == NotificationSetting.Enabled)
                 {
                     SoundEffects.Play(soundFile);
                 }

@@ -6,13 +6,15 @@
 //
 
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 
 namespace Telegram.VirtualBuffer.Core
 {
     public sealed class VirtualBufferState
     {
-        private readonly Dictionary<int, long> _selectedChatBySession = new();
+        // Notifications read the selection from TDLib's thread.
+        private readonly ConcurrentDictionary<int, long> _selectedChatBySession = new();
         private readonly Dictionary<(int SessionId, long ChatId), long> _cursorMessageByChat = new();
 
         public int ActiveSessionId { get; private set; }
@@ -21,6 +23,11 @@ namespace Telegram.VirtualBuffer.Core
         {
             get => _selectedChatBySession.TryGetValue(ActiveSessionId, out var chatId) ? chatId : 0;
             private set => _selectedChatBySession[ActiveSessionId] = value;
+        }
+
+        public bool IsSelectedChat(int sessionId, long chatId)
+        {
+            return ActiveSessionId == sessionId && _selectedChatBySession.TryGetValue(sessionId, out var selected) && selected == chatId;
         }
 
         public void SetActiveSession(int sessionId)

@@ -16,5 +16,8 @@ namespace Telegram.Native.Media
         static void Play(String path, Int32 loopCount, SoundCategory category);
 
         static void StopAll();
+
+        // Decodes the file, so not on the UI thread.
+        static Boolean CanPlay(String path);
     }
 }

@@ -184,7 +184,10 @@ namespace Telegram.Services
                 new SettingsSearchPage(typeof(SettingsNotificationsPage), Strings.InAppNotifications, new Assets.Icons.Notifications(), new SettingsSearchEntry[]
                 {
                     new SettingsSearchPage(typeof(SettingsNotificationsPage), Strings.InAppSounds),
-                    new SettingsSearchPage(typeof(SettingsNotificationsPage), Strings.InAppPreview)
+                    new SettingsSearchPage(typeof(SettingsNotificationsPage), Strings.InAppPreview),
+#if WINUI3
+                    new SettingsSearchPage(typeof(SettingsSoundsPage), Strings.SoundEffects)
+#endif
                 }),
                 new SettingsSearchPage(typeof(SettingsNotificationsPage), Strings.Events, new Assets.Icons.Notifications(), new SettingsSearchEntry[]
                 {

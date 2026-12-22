@@ -9,6 +9,7 @@ using Telegram.Navigation;
 using Telegram.Navigation.Services;
 using Telegram.Td.Api;
 using Telegram.ViewModels.Settings;
+using Windows.UI.Xaml;
 using Windows.UI.Xaml.Navigation;
 
 namespace Telegram.Views.Settings
@@ -22,6 +23,17 @@ namespace Telegram.Views.Settings
             InitializeComponent();
             Transition = PageTransition.Entrance;
             Title = Strings.NotificationsAndSounds;
+
+#if WINUI3
+            FindName(nameof(Sounds));
+#endif
+        }
+
+        private void Sounds_Click(object sender, RoutedEventArgs e)
+        {
+#if WINUI3
+            ViewModel.NavigationService.Navigate(typeof(SettingsSoundsPage));
+#endif
         }
 
         protected override void OnNavigatedTo(NavigatedEventArgs e)

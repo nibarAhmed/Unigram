@@ -879,4 +879,16 @@ namespace winrt::Telegram::Native::Media::implementation
         {
         }
     }
+
+    bool SoundPlayer::CanPlay(hstring path)
+    {
+        try
+        {
+            return Decode(path.c_str()) != nullptr;
+        }
+        catch (...)
+        {
+            return false;
+        }
+    }
 }
