@@ -95,7 +95,7 @@ try {
     }
 
     Invoke-Native git @('push', 'origin', "${commit}:refs/tags/$tag")
-    Invoke-Native gh @('release', 'create', $tag, $setup, $zip, '--repo', $repository, '--verify-tag', '--title', $tag, '--generate-notes')
+    Invoke-Native gh @('release', 'create', $tag, $setup, '--repo', $repository, '--verify-tag', '--title', $tag, '--generate-notes')
 
     Write-Host ''
     Write-Host "Published $tag. To offer it as an update, post this file in the updates channel with #update in the caption, without renaming it:" -ForegroundColor Green
