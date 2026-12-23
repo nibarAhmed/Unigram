@@ -118,7 +118,7 @@ namespace Telegram.Services
                 : null;
         }
 
-        // For when no window is active: the current chat is then the buffer's, or one left open.
+        // For when no window that shows chats is active: the current chat is then the buffer's, or one left open.
         private void RunWithIsCurrentChat(Chat chat, Message message, Action<bool> action)
         {
             if (AppSettings.VirtualBufferEnabled)

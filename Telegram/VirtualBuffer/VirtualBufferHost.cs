@@ -1593,7 +1593,9 @@ namespace Telegram.VirtualBuffer
                     var route = Speak(await FormatIncomingMessageAsync(session, chat, msg), isHotkeyReply: false);
                     if (route != SpeechRoute.Silent && !AppSettings.VirtualBufferShowToasts)
                     {
-                        if (route == SpeechRoute.Prism && IsSelectedChat(session.Id, chat.Id))
+                        // The buffer's own windows, like the quick composer, have no navigation service.
+                        bool isInBuffer = route == SpeechRoute.Prism || WindowContext.Active?.GetNavigationService() == null;
+                        if (isInBuffer && IsSelectedChat(session.Id, chat.Id))
                         {
                             notifications.PlaySound(SoundEffect.Received);
                         }
