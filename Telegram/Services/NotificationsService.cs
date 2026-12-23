@@ -689,7 +689,11 @@ namespace Telegram.Services
                     var service = active.GetNavigationService();
                     if (service == null)
                     {
+#if WINUI3
+                        RunWithIsCurrentChat(chat, message, action);
+#else
                         action(false);
+#endif
                         return;
                     }
 
