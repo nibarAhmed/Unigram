@@ -541,23 +541,23 @@ namespace Telegram.VirtualBuffer
                 switch (command)
                 {
                     case ShortcutCommand.VirtualBufferPrevAccount:
-                        await RunSerializedNavAsync(() => HandleStepAccountAsync(-1));
+                        await RunChatSwitchAsync(() => HandleStepAccountAsync(-1));
                         break;
                     case ShortcutCommand.VirtualBufferNextAccount:
-                        await RunSerializedNavAsync(() => HandleStepAccountAsync(1));
+                        await RunChatSwitchAsync(() => HandleStepAccountAsync(1));
                         break;
 
                     case ShortcutCommand.VirtualBufferPrevChat:
-                        await RunSerializedNavAsync(() => HandleChatNavAsync(delta: -1, edge: 0));
+                        await RunChatSwitchAsync(() => HandleChatNavAsync(delta: -1, edge: 0));
                         break;
                     case ShortcutCommand.VirtualBufferNextChat:
-                        await RunSerializedNavAsync(() => HandleChatNavAsync(delta: 1, edge: 0));
+                        await RunChatSwitchAsync(() => HandleChatNavAsync(delta: 1, edge: 0));
                         break;
                     case ShortcutCommand.VirtualBufferFirstChat:
-                        await RunSerializedNavAsync(() => HandleChatNavAsync(delta: 0, edge: -1));
+                        await RunChatSwitchAsync(() => HandleChatNavAsync(delta: 0, edge: -1));
                         break;
                     case ShortcutCommand.VirtualBufferLastChat:
-                        await RunSerializedNavAsync(() => HandleChatNavAsync(delta: 0, edge: 1));
+                        await RunChatSwitchAsync(() => HandleChatNavAsync(delta: 0, edge: 1));
                         break;
 
                     case ShortcutCommand.VirtualBufferPrevMessage:
@@ -637,6 +637,20 @@ namespace Telegram.VirtualBuffer
             {
                 _navGate.Release();
             }
+        }
+
+        private Task RunChatSwitchAsync(Func<Task> action)
+        {
+            return RunSerializedNavAsync(async () =>
+            {
+                if (_activeWindow != null && (await _activeWindow).Content is QuickComposerWindow)
+                {
+                    Speak(Strings.VirtualBufferComposerOpen, isHotkeyReply: true);
+                    return;
+                }
+
+                await action();
+            });
         }
 
         private async Task HandleStepAccountAsync(int delta)
