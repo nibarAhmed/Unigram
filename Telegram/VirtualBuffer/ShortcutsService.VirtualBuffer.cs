@@ -148,6 +148,19 @@ namespace Telegram.Services
             return result;
         }
 
+        public IEnumerable<(string Name, ShortcutCommand Command)> GetVirtualBufferAddonCommands()
+        {
+            foreach (var command in _virtualBufferCommands)
+            {
+                if (command is not (ShortcutCommand.VirtualBufferAcceptCall
+                    or ShortcutCommand.VirtualBufferHangUpCall
+                    or ShortcutCommand.VirtualBufferMuteCall))
+                {
+                    yield return (_commandNames[command], command);
+                }
+            }
+        }
+
         private void RaiseGlobalBindingsChanged()
         {
             GlobalBindingsChanged?.Invoke(this, EventArgs.Empty);
