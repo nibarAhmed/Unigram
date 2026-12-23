@@ -68,9 +68,11 @@ namespace Telegram.Services
         // TDLib notifies about a mention by the settings of who sent it, not of the chat it is in.
         private bool IsSenderMuted(MessageSender sender)
         {
-            if (sender is MessageSenderUser user && !_clientService.TryGetChatFromUser(user.UserId, out Chat _))
+            if (sender is MessageSenderUser user)
             {
-                return _settings.Notifications.Scope.TryGetValue(typeof(NotificationSettingsScopePrivateChats), out var scope) && scope.MuteFor > 0;
+                return _clientService.TryGetChatFromUser(user.UserId, out Chat privateChat)
+                    ? _settings.Notifications.IsMuted(privateChat)
+                    : _settings.Notifications.Scope.TryGetValue(typeof(NotificationSettingsScopePrivateChats), out var scope) && scope.MuteFor > 0;
             }
 
             return _clientService.TryGetChat(sender, out Chat chat) && _settings.Notifications.IsMuted(chat);
