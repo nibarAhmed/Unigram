@@ -7,9 +7,9 @@
 
 #if WINUI3
 using System;
-using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Microsoft.UI.Dispatching;
+using Telegram.Native;
 using Telegram.Navigation;
 using Telegram.Services;
 using Telegram.VirtualBuffer.Core;
@@ -59,21 +59,12 @@ namespace Telegram.VirtualBuffer
 
         private static uint? GetLastInputTick()
         {
-            var info = new LASTINPUTINFO { cbSize = (uint)Unsafe.SizeOf<LASTINPUTINFO>() };
-            return GetLastInputInfo(ref info) ? info.dwTime : null;
+            // 0 when it could not be read.
+            var time = NativeUtils.GetLastInputTime();
+            return time != 0 ? time : null;
         }
 
-        [StructLayout(LayoutKind.Sequential)]
-        private struct LASTINPUTINFO
-        {
-            public uint cbSize;
-            public uint dwTime;
-        }
-
-        [LibraryImport("user32.dll")]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        private static partial bool GetLastInputInfo(ref LASTINPUTINFO plii);
-
+        // Not Environment.TickCount, which leaves out time asleep from .NET 11 on.
         [LibraryImport("kernel32.dll")]
         private static partial uint GetTickCount();
     }

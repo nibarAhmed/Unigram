@@ -35,6 +35,8 @@ namespace Telegram.Services
         void PlaySound(SoundEffect effect, bool screenReader = true);
 #if WINUI3
         Task PlayOtherChatSoundAsync(Chat chat);
+        bool CanAnnounce(Chat chat, Message message);
+        Task<bool> IsAnnouncementMutedByTopicAsync(Chat chat, Message message);
 #endif
 
         #region Chats related
@@ -495,18 +497,8 @@ namespace Telegram.Services
                 return;
             }
 
-            if (_clientService.ConnectionState is ConnectionStateUpdating)
+            if (!CanNotify())
             {
-                Logger.Info("ConnectionState is ConnectionStateUpdating");
-
-                // This is an unsynced message, we don't want to show a notification for it as it has been probably pushed already by WNS
-                return;
-            }
-
-            if (!_sessionService.IsActive && !AppSettings.IsAllAccountsNotifications)
-            {
-                Logger.Info("Session is not active");
-
                 return;
             }
 
@@ -523,6 +515,49 @@ namespace Telegram.Services
             {
                 await ProcessNotification(update.NotificationGroupId, update.Type, update.NotificationSoundId, notification);
             }
+        }
+
+        private bool CanNotify()
+        {
+            if (_clientService.ConnectionState is ConnectionStateUpdating)
+            {
+                Logger.Info("ConnectionState is ConnectionStateUpdating");
+
+                // This is an unsynced message, we don't want to show a notification for it as it has been probably pushed already by WNS
+                return false;
+            }
+
+            if (!_sessionService.IsActive && !AppSettings.IsAllAccountsNotifications)
+            {
+                Logger.Info("Session is not active");
+
+                return false;
+            }
+
+            return true;
+        }
+
+        private static bool IsTooOld(DateTime time)
+        {
+            return time < DateTime.Now.AddHours(-1);
+        }
+
+        private bool IsRinging(Message message)
+        {
+            return message.Content is MessageGroupCall && LifetimeService.Current.Voip.IsRinging(_clientService, message);
+        }
+
+        private async Task<bool> IsTopicMutedAsync(Chat chat, Message message)
+        {
+            if (message.TopicId is not MessageTopicForum forumTopic)
+            {
+                return false;
+            }
+
+            // Asked for afresh: TDLib doesn't announce a topic's mute running out, so the
+            // cached topic keeps its old mute_for.
+            var response = await _clientService.SendAsync(new GetForumTopic(chat.Id, forumTopic.ForumTopicId));
+            return response is ForumTopic topic && _settings.Notifications.IsMuted(chat, topic);
         }
 
         private readonly HashSet<int> _pending = new();
@@ -550,7 +585,7 @@ namespace Telegram.Services
         private async Task ProcessNotification(int group, NotificationGroupType groupType, long soundId, Td.Api.Notification notification)
         {
             var time = Formatter.ToLocalTime(notification.Date);
-            if (time < DateTime.Now.AddHours(-1))
+            if (IsTooOld(time))
             {
                 Forget(notification.Id);
                 _clientService.Send(new RemoveNotification(group, notification.Id));
@@ -569,7 +604,7 @@ namespace Telegram.Services
 
         private async Task ProcessNewMessage(int groupId, NotificationGroupType groupType, int id, Message message, bool showPreview, DateTime date, long soundId, bool silent)
         {
-            if (message.Content is MessageGroupCall && LifetimeService.Current.Voip.IsRinging(_clientService, message))
+            if (IsRinging(message))
             {
                 // The incoming call is the notification.
                 Forget(id);
@@ -586,17 +621,11 @@ namespace Telegram.Services
 
             // TDLib applies the chat's mute but not the topic's. Mentions are left alone: TDLib
             // already decided those by the sender's settings.
-            if (groupType is NotificationGroupTypeMessages && message.TopicId is MessageTopicForum forumTopic)
+            if (groupType is NotificationGroupTypeMessages && await IsTopicMutedAsync(chat, message))
             {
-                // Asked for afresh: TDLib doesn't announce a topic's mute running out, so the
-                // cached topic keeps its old mute_for.
-                var response = await _clientService.SendAsync(new GetForumTopic(chat.Id, forumTopic.ForumTopicId));
-                if (response is ForumTopic topic && _settings.Notifications.IsMuted(chat, topic))
-                {
-                    Logger.Info("Topic is muted");
-                    Forget(id);
-                    return;
-                }
+                Logger.Info("Topic is muted");
+                Forget(id);
+                return;
             }
 
             UpdateAsync(chat, message, id, async isCurrentChat =>

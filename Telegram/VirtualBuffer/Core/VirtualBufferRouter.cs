@@ -21,15 +21,9 @@ namespace Telegram.VirtualBuffer.Core
 
         public static bool ShouldAnnounceIncoming(
             VirtualBufferSpeechMode mode,
-            bool isChatMuted,
             bool isPrivateChat,
             bool isMentionOrReply)
         {
-            if (isChatMuted)
-            {
-                return false;
-            }
-
             return mode switch
             {
                 VirtualBufferSpeechMode.All => true,
