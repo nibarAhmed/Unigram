@@ -10556,6 +10556,7 @@
     <string name="VirtualBufferNoChats">No chats</string>
     <string name="VirtualBufferNoMessages">No messages</string>
     <string name="VirtualBufferNoChatSelected">No chat selected</string>
+    <string name="VirtualBufferComposerOpen">Close the quick composer to switch chats</string>
     <string name="VirtualBufferNoLinks">No links</string>
     <string name="VirtualBufferOnlyOneAccount">Only one account signed in</string>
     <string name="VirtualBufferMessageNotSent">Message not sent</string>
