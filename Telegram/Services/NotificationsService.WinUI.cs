@@ -10,6 +10,7 @@ using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Telegram.Common;
+using Telegram.Converters;
 using Telegram.Navigation;
 using Telegram.Navigation.Services;
 using Telegram.Td.Api;
@@ -29,6 +30,50 @@ namespace Telegram.Services
             var open = navigation.GetChatFromBackStack(currentPageOnly: true);
             return open.ChatId == message.ChatId
                 && (open.MessageTopic == null || open.MessageTopic.AreTheSame(message.TopicId));
+        }
+
+        // For speech, which can't wait for UpdateNotificationGroup: TDLib holds it back for up to 30
+        // seconds while the account is online on another device.
+        public bool CanAnnounce(Chat chat, Message message)
+        {
+            return CanNotify()
+                && !IsTooOld(Formatter.ToLocalTime(message.Date))
+                && !IsRinging(message)
+                && !(IsMentionNotification(chat, message) ? IsSenderMuted(message.SenderId) : _settings.Notifications.IsMuted(chat));
+        }
+
+        public async Task<bool> IsAnnouncementMutedByTopicAsync(Chat chat, Message message)
+        {
+            if (IsMentionNotification(chat, message))
+            {
+                return false;
+            }
+
+            var muted = IsTopicMutedAsync(chat, message);
+            return await Task.WhenAny(muted, Task.Delay(1000)) == muted && await muted;
+        }
+
+        private bool IsMentionNotification(Chat chat, Message message)
+        {
+            if (!message.ContainsUnreadMention)
+            {
+                return false;
+            }
+
+            return chat.NotificationSettings.UseDefaultDisableMentionNotifications && _settings.Notifications.TryGetScope(chat, out var scope)
+                ? !scope.DisableMentionNotifications
+                : !chat.NotificationSettings.DisableMentionNotifications;
+        }
+
+        // TDLib notifies about a mention by the settings of who sent it, not of the chat it is in.
+        private bool IsSenderMuted(MessageSender sender)
+        {
+            if (sender is MessageSenderUser user && !_clientService.TryGetChatFromUser(user.UserId, out Chat _))
+            {
+                return _settings.Notifications.Scope.TryGetValue(typeof(NotificationSettingsScopePrivateChats), out var scope) && scope.MuteFor > 0;
+            }
+
+            return _clientService.TryGetChat(sender, out Chat chat) && _settings.Notifications.IsMuted(chat);
         }
 
         public async Task PlayOtherChatSoundAsync(Chat chat)

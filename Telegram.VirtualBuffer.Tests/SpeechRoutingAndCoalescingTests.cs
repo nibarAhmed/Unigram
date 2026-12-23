@@ -15,21 +15,18 @@ namespace Telegram.VirtualBuffer.Tests
         }
 
         [Theory]
-        [InlineData(VirtualBufferSpeechMode.All, true, true, true, false)]
-        [InlineData(VirtualBufferSpeechMode.All, false, false, false, true)]
-        [InlineData(VirtualBufferSpeechMode.MentionsRepliesAndPrivate, true, true, true, false)]
-        [InlineData(VirtualBufferSpeechMode.MentionsRepliesAndPrivate, false, true, false, true)]
-        [InlineData(VirtualBufferSpeechMode.MentionsRepliesAndPrivate, false, false, true, true)]
-        [InlineData(VirtualBufferSpeechMode.MentionsRepliesAndPrivate, false, false, false, false)]
-        [InlineData(VirtualBufferSpeechMode.Muted, false, true, true, false)]
-        public void ShouldAnnounceIncoming_RespectsTelegramMuteAndLocalMode(
+        [InlineData(VirtualBufferSpeechMode.All, false, false, true)]
+        [InlineData(VirtualBufferSpeechMode.MentionsRepliesAndPrivate, true, false, true)]
+        [InlineData(VirtualBufferSpeechMode.MentionsRepliesAndPrivate, false, true, true)]
+        [InlineData(VirtualBufferSpeechMode.MentionsRepliesAndPrivate, false, false, false)]
+        [InlineData(VirtualBufferSpeechMode.Muted, true, true, false)]
+        public void ShouldAnnounceIncoming_RespectsSpeechMode(
             VirtualBufferSpeechMode mode,
-            bool isChatMuted,
             bool isPrivateChat,
             bool isMentionOrReply,
             bool expected)
         {
-            Assert.Equal(expected, VirtualBufferRouter.ShouldAnnounceIncoming(mode, isChatMuted, isPrivateChat, isMentionOrReply));
+            Assert.Equal(expected, VirtualBufferRouter.ShouldAnnounceIncoming(mode, isPrivateChat, isMentionOrReply));
         }
 
         [Fact]
