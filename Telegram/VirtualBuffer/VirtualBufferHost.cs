@@ -284,6 +284,7 @@ namespace Telegram.VirtualBuffer
                 }
 
                 shortcuts.GlobalBindingsChanged += OnGlobalBindingsChanged;
+                _hotkeys.AcceptAddonCommands(shortcuts.GetVirtualBufferAddonCommands());
             }
 
             EnsureSessionSubscriptions();

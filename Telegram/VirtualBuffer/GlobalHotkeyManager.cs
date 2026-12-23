@@ -46,6 +46,16 @@ namespace Telegram.VirtualBuffer
         [return: MarshalAs(UnmanagedType.Bool)]
         public static partial bool UnregisterHotKey(IntPtr hWnd, int id);
 
+        [LibraryImport("user32.dll", EntryPoint = "RegisterWindowMessageW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+        public static partial uint RegisterWindowMessage(string lpString);
+
+        [LibraryImport("user32.dll", EntryPoint = "SetPropW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static partial bool SetProp(IntPtr hWnd, string lpString, IntPtr hData);
+
+        [LibraryImport("user32.dll", EntryPoint = "RemovePropW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+        public static partial IntPtr RemoveProp(IntPtr hWnd, string lpString);
+
         [LibraryImport("wtsapi32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         public static partial bool WTSRegisterSessionNotification(IntPtr hWnd, uint dwFlags);
@@ -79,7 +89,12 @@ namespace Telegram.VirtualBuffer
         [UnmanagedFunctionPointer(CallingConvention.StdCall)]
         private delegate void WinEventProc(IntPtr hWinEventHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime);
 
+        // These names are shared with the NVDA add-on in Tools/NvdaAddon.
+        private const string AddonReadyProperty = "Unigram.VirtualBuffer";
+        private const string AddonMessagePrefix = "Unigram.";
+
         private readonly Dictionary<int, ShortcutCommand> _registered = new();
+        private readonly Dictionary<uint, ShortcutCommand> _addonMessages = new();
         private IntPtr _foregroundHook;
         private WinEventProc _foregroundProc;
         private IntPtr _lastExternalForegroundHwnd;
@@ -181,6 +196,20 @@ namespace Telegram.VirtualBuffer
             return result.Conflicts;
         }
 
+        public void AcceptAddonCommands(IEnumerable<(string Name, ShortcutCommand Command)> commands)
+        {
+            foreach (var (name, command) in commands)
+            {
+                var message = VirtualBufferWin32.RegisterWindowMessage(AddonMessagePrefix + name);
+                if (message != 0)
+                {
+                    _addonMessages[message] = command;
+                }
+            }
+
+            VirtualBufferWin32.SetProp(HiddenWindow.Handle, AddonReadyProperty, 1);
+        }
+
         public void UnregisterAll()
         {
             if (HiddenWindow.Handle != IntPtr.Zero)
@@ -259,7 +288,14 @@ namespace Telegram.VirtualBuffer
                 }
 
                 int id = wParam.ToInt32();
-                if (_registered.TryGetValue(id, out var command))
+                if (_registered.TryGetValue(id, out var hotkey))
+                {
+                    HotkeyPressed?.Invoke(hotkey);
+                }
+            }
+            else if (_addonMessages.TryGetValue(msg, out var command))
+            {
+                if (!_isLocked)
                 {
                     HotkeyPressed?.Invoke(command);
                 }
@@ -296,6 +332,7 @@ namespace Telegram.VirtualBuffer
 
             _disposed = true;
             UnregisterAll();
+            VirtualBufferWin32.RemoveProp(HiddenWindow.Handle, AddonReadyProperty);
             HiddenWindow.MessageReceived -= OnHiddenWindowMessage;
 
             if (_wtsRegistered && HiddenWindow.Handle != IntPtr.Zero)
