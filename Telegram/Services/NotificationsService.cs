@@ -34,7 +34,9 @@ namespace Telegram.Services
 
         void PlaySound(SoundEffect effect, bool screenReader = true);
 #if WINUI3
-        Task PlayOtherChatSoundAsync(Chat chat);
+        Task PlayOtherChatSoundAsync(Chat chat, Message message);
+        bool IsMentionNotification(Chat chat, Message message);
+        bool IsMuted(Chat chat, Message message);
         bool CanAnnounce(Chat chat, Message message);
         Task<bool> IsAnnouncementMutedByTopicAsync(Chat chat, Message message);
 #endif
@@ -644,7 +646,7 @@ namespace Telegram.Services
 #if WINUI3
                 if (!noSound)
                 {
-                    soundEffect = GetToastSound(isCurrentChat, soundFile != null);
+                    soundEffect = GetToastSound(isCurrentChat, IsMentionNotification(chat, message), soundFile != null);
                 }
 #endif
 

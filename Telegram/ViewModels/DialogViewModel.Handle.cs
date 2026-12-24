@@ -939,7 +939,11 @@ namespace Telegram.ViewModels
 
                     if (!update.Message.IsOutgoing)
                     {
-                        PlaySound(false);
+#if WINUI3
+                        PlaySound(_notificationsService.IsMentionNotification(_chat, update.Message) ? SoundEffect.Mention : SoundEffect.Received, _notificationsService.IsMuted(_chat, update.Message));
+#else
+                        PlaySound(SoundEffect.Received, ClientService.Notifications.IsMuted(Chat));
+#endif
                     }
                 });
             }
@@ -1465,16 +1469,15 @@ namespace Telegram.ViewModels
             }
         }
 
-        private void PlaySound(bool sent)
+        private void PlaySound(SoundEffect effect, bool muted)
         {
             if (Settings.Notifications.InAppSounds)
             {
-                var muted = ClientService.Notifications.IsMuted(Chat);
                 var listeners = AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged);
 
                 if (Window.IsActive && (listeners || !muted))
                 {
-                    _notificationsService.PlaySound(sent ? SoundEffect.Sent : SoundEffect.Received, listeners);
+                    _notificationsService.PlaySound(effect, listeners);
                 }
             }
         }
@@ -1677,7 +1680,7 @@ namespace Telegram.ViewModels
 
                     if (newMessage != null)
                     {
-                        PlaySound(true);
+                        PlaySound(SoundEffect.Sent, ClientService.Notifications.IsMuted(Chat));
                     }
                 }
             });

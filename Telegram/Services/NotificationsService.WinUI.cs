@@ -39,7 +39,12 @@ namespace Telegram.Services
             return CanNotify()
                 && !IsTooOld(Formatter.ToLocalTime(message.Date))
                 && !IsRinging(message)
-                && !(IsMentionNotification(chat, message) ? IsSenderMuted(message.SenderId) : _settings.Notifications.IsMuted(chat));
+                && !IsMuted(chat, message);
+        }
+
+        public bool IsMuted(Chat chat, Message message)
+        {
+            return IsMentionNotification(chat, message) ? IsSenderMuted(message.SenderId) : _settings.Notifications.IsMuted(chat);
         }
 
         public async Task<bool> IsAnnouncementMutedByTopicAsync(Chat chat, Message message)
@@ -53,7 +58,7 @@ namespace Telegram.Services
             return await Task.WhenAny(muted, Task.Delay(1000)) == muted && await muted;
         }
 
-        private bool IsMentionNotification(Chat chat, Message message)
+        public bool IsMentionNotification(Chat chat, Message message)
         {
             if (!message.ContainsUnreadMention)
             {
@@ -78,10 +83,24 @@ namespace Telegram.Services
             return _clientService.TryGetChat(sender, out Chat chat) && _settings.Notifications.IsMuted(chat);
         }
 
-        public async Task PlayOtherChatSoundAsync(Chat chat)
+        private long GetSenderSoundId(MessageSender sender)
         {
-            var soundId = _settings.Notifications.GetSoundId(chat);
-            if (soundId == 0 || !CanPlaySound(SoundEffect.ReceivedOtherChat))
+            if (sender is MessageSenderUser user)
+            {
+                return _clientService.TryGetChatFromUser(user.UserId, out Chat privateChat)
+                    ? _settings.Notifications.GetSoundId(privateChat)
+                    : _settings.Notifications.Scope.TryGetValue(typeof(NotificationSettingsScopePrivateChats), out var scope) ? scope.SoundId : -1;
+            }
+
+            return _clientService.TryGetChat(sender, out Chat chat) ? _settings.Notifications.GetSoundId(chat) : -1;
+        }
+
+        public async Task PlayOtherChatSoundAsync(Chat chat, Message message)
+        {
+            var mention = IsMentionNotification(chat, message);
+            var effect = mention ? SoundEffect.Mention : SoundEffect.ReceivedOtherChat;
+            var soundId = mention ? GetSenderSoundId(message.SenderId) : _settings.Notifications.GetSoundId(chat);
+            if (soundId == 0 || !CanPlaySound(effect))
             {
                 return;
             }
@@ -95,13 +114,13 @@ namespace Telegram.Services
                 }
                 else
                 {
-                    SoundEffects.Play(SoundEffect.ReceivedOtherChat);
+                    SoundEffects.Play(effect);
                 }
             });
         }
 
         // Null leaves the sound to Windows, or to the chat's own notification sound.
-        private SoundEffect? GetToastSound(bool isCurrentChat, bool hasOwnSound)
+        private SoundEffect? GetToastSound(bool isCurrentChat, bool isMention, bool hasOwnSound)
         {
             if (!_settings.Notifications.InAppSounds)
             {
@@ -110,7 +129,12 @@ namespace Telegram.Services
 
             if (isCurrentChat)
             {
-                return SoundEffect.Received;
+                return isMention ? SoundEffect.Mention : SoundEffect.Received;
+            }
+
+            if (isMention && !hasOwnSound)
+            {
+                return SoundEffect.Mention;
             }
 
             return AppSettings.VirtualBufferEnabled && !hasOwnSound

@@ -33,6 +33,7 @@ namespace Telegram.Views.Settings
             Add(Messages, SoundEffect.Sent, Strings.SoundEffectSent);
             Add(Messages, SoundEffect.Received, Strings.SoundEffectReceived);
             Add(Messages, SoundEffect.ReceivedOtherChat, Strings.SoundEffectReceivedOther);
+            Add(Messages, SoundEffect.Mention, Strings.SoundEffectMention);
 
             Add(Calls, SoundEffect.VoipIncoming, Strings.SoundEffectIncomingCall);
             Add(Calls, SoundEffect.VoipRingback, Strings.SoundEffectRingback);

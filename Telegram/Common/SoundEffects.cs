@@ -59,6 +59,7 @@ namespace Telegram.Common
                 SoundEffect.Sent => ("sent.mp3", 0, SoundCategory.Notification),
                 SoundEffect.Received => (screenReader ? "received.mp3" : "sent.mp3", 0, SoundCategory.Notification),
                 SoundEffect.ReceivedOtherChat => ("received_other.mp3", 0, SoundCategory.Notification),
+                SoundEffect.Mention => ("mention.mp3", 0, SoundCategory.Notification),
                 SoundEffect.VoipIncoming => ("voip_incoming.mp3", -1, SoundCategory.Call),
                 SoundEffect.VoipRingback => ("voip_ringback.mp3", -1, SoundCategory.Call),
                 SoundEffect.VoipConnecting => ("voip_connecting.mp3", 0, SoundCategory.Call),
@@ -98,6 +99,7 @@ namespace Telegram.Common
         VoipConnecting,
         VideoChatJoin,
         VideoChatLeave,
-        ReceivedOtherChat
+        ReceivedOtherChat,
+        Mention
     }
 }
