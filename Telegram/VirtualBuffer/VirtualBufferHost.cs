@@ -1612,11 +1612,11 @@ namespace Telegram.VirtualBuffer
                         bool isInBuffer = route == SpeechRoute.Prism || WindowContext.Active?.GetNavigationService() == null;
                         if (isInBuffer && IsSelectedChat(session.Id, chat.Id))
                         {
-                            notifications.PlaySound(SoundEffect.Received);
+                            notifications.PlaySound(notifications.IsMentionNotification(chat, msg) ? SoundEffect.Mention : SoundEffect.Received);
                         }
                         else
                         {
-                            _ = notifications.PlayOtherChatSoundAsync(chat);
+                            _ = notifications.PlayOtherChatSoundAsync(chat, msg);
                         }
                     }
                 }
