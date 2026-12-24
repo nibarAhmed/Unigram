@@ -10499,7 +10499,7 @@
     <string name="AccDescrChatInfo">Chat info</string>
     <!--virtual buffer-->
     <string name="VirtualBuffer">Virtual buffer</string>
-    <string name="VirtualBufferSettingsFooter">Navigate accounts, chats, and messages with global shortcuts even when Telegram is in the background or closed to the tray.</string>
+    <string name="VirtualBufferSettingsFooter">Browse Telegram with global shortcuts, even in the background.</string>
     <string name="VirtualBufferEnableToggle">Enable virtual buffer</string>
     <string name="VirtualBufferShowNotificationsToggle">Show Windows notifications while virtual buffer is on</string>
     <string name="VirtualBufferSpeechModeLabel">Background speech mode</string>
@@ -10507,10 +10507,10 @@
     <string name="VirtualBufferSpeechModeMentionsRepliesPrivate">Mentions, replies and private chats</string>
     <string name="VirtualBufferOnlineHeader">Online status</string>
     <string name="VirtualBufferStayOnlineToggle">Stay online while active at PC</string>
-    <string name="VirtualBufferStayOnlineFooter">While you use this PC, you appear online, even when Telegram is in the background. Your other devices may still notify you about messages you leave unread. When you lock the PC or stop using it for this long, you appear offline.</string>
+    <string name="VirtualBufferStayOnlineFooter">You appear online while using this PC, even when Telegram is in the background. Locking the PC or staying idle for this long makes you appear offline.</string>
     <string name="VirtualBufferIdleTimeout">Idle timeout</string>
     <string name="VirtualBufferChatFormatHeader">Chat announcement</string>
-    <string name="VirtualBufferChatFormatFooter">Choose what is spoken when switching chats in the virtual buffer. Chat title is always included.</string>
+    <string name="VirtualBufferChatFormatFooter">Spoken when switching chats. The chat title is always included.</string>
     <string name="VirtualBufferUseUnigramChatFormatToggle">Use Unigram\'s default chat format</string>
     <string name="VirtualBufferChatPartType">Chat type (group, channel, bot)</string>
     <string name="VirtualBufferChatPartUnread">Unread count</string>
