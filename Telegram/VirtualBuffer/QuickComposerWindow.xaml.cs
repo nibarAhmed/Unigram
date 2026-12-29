@@ -13,6 +13,7 @@ using Telegram.Controls;
 using Telegram.Controls.Chats;
 using Telegram.Controls.RichEditor;
 using Telegram.Navigation;
+using Telegram.Services;
 using Telegram.Td.Api;
 using Windows.System;
 using Windows.UI.Xaml;
@@ -24,30 +25,69 @@ namespace Telegram.VirtualBuffer
 {
     public sealed partial class QuickComposerWindow : WindowContent
     {
-        private readonly VirtualBufferComposeViewModel _viewModel;
-        private readonly DraftMessage _previousDraft;
-        private readonly FormattedText _initialText;
-        private readonly Action _closed;
+        private sealed class Draft
+        {
+            public VirtualBufferComposeViewModel ViewModel { get; init; }
+
+            public DraftMessage Previous { get; init; }
+
+            /// <summary>The text of <see cref="Previous"/> when it is being continued, otherwise null.</summary>
+            public FormattedText InitialText { get; init; }
+
+            public Action Closed { get; init; }
+
+            public bool IsSending { get; set; }
+
+            public bool IsSent { get; set; }
+        }
+
+        // Null while the window is parked.
+        private Draft _draft;
 
         private AutocompleteCollection _autocomplete;
-        private bool _sending;
-        private bool _sent;
 
-        /// <param name="initialText">The text of <paramref name="previousDraft"/> when this window continues it, otherwise null.</param>
-        internal QuickComposerWindow(WindowContext window, VirtualBufferComposeViewModel viewModel, string header, DraftMessage previousDraft, FormattedText initialText, Action closed)
+        internal QuickComposerWindow(WindowContext window, ISession session)
             : base(window)
         {
             InitializeComponent();
 
-            _viewModel = viewModel;
-            _previousDraft = previousDraft;
-            _initialText = initialText;
-            _closed = closed;
+            Session = session;
+            LanguageId = AppSettings.LanguagePackId;
 
-            TitleLabel.Text = window.Title;
+            TextField.ClientService = session.ClientService;
+
+            window.Closed += OnClosed;
+            PreviewKeyDown += OnPreviewKeyDown;
+        }
+
+        internal ISession Session { get; }
+
+        internal string LanguageId { get; }
+
+        /// <summary>
+        /// Goes through an open out of sight, so that everything one needs is back in memory. Only
+        /// while the app has no window open: focus moves within the app, not away from another one.
+        /// </summary>
+        internal void Rehearse()
+        {
+            Window.Prepare();
+            TextField.FocusInput(FocusState.Programmatic);
+        }
+
+        /// <param name="initialText">The text of <paramref name="previousDraft"/> when this window continues it, otherwise null.</param>
+        internal void Open(VirtualBufferComposeViewModel viewModel, string title, string header, DraftMessage previousDraft, FormattedText initialText, Action closed)
+        {
+            _draft = new Draft
+            {
+                ViewModel = viewModel,
+                Previous = previousDraft,
+                InitialText = initialText,
+                Closed = closed
+            };
+
+            Window.Title = title;
+            TitleLabel.Text = Window.Title;
             HeaderLabel.Text = header;
-
-            TextField.ClientService = viewModel.ClientService;
             TextField.ChatId = viewModel.Chat.Id;
 
             if (initialText != null)
@@ -55,24 +95,56 @@ namespace Telegram.VirtualBuffer
                 TextField.SetText(initialText);
             }
 
-            PreviewKeyDown += OnPreviewKeyDown;
+            TextField.FocusInput(FocusState.Programmatic);
         }
 
         protected override UIElement TitleBarElement => TitleBarHandle;
 
-        protected override void OnWindowClosed()
+        protected override void OnWindowCloseRequested(WindowCloseRequestedEventArgs args)
         {
-            if (!_sending)
+            args.Handled = true;
+            Dismiss();
+        }
+
+        private void OnClosed(object sender, EventArgs e)
+        {
+            Release();
+        }
+
+        private void Dismiss()
+        {
+            Release();
+            Window.Park();
+        }
+
+        private void Release()
+        {
+            if (_draft is not { } draft)
             {
-                UpdateDraft(TextField.GetFormattedText(clear: false, parseMarkdown: false));
+                return;
             }
 
-            _closed();
+            _draft = null;
+
+            if (!draft.IsSending)
+            {
+                UpdateDraft(draft, TextField.GetFormattedText(clear: false, parseMarkdown: false));
+            }
+
+            SetAutocomplete(null);
+            TextField.ClearText();
+
+            // Before the window is hidden: only the foreground window can hand the foreground over.
+            draft.Closed();
         }
 
         private void OnTextFieldLoaded(object sender, RoutedEventArgs e)
         {
-            TextField.FocusInput(FocusState.Programmatic);
+            // Focusing a parked window would take the focus from the app's other windows.
+            if (_draft != null)
+            {
+                TextField.FocusInput(FocusState.Programmatic);
+            }
         }
 
         private void OnPreviewKeyDown(object sender, KeyRoutedEventArgs e)
@@ -87,7 +159,7 @@ namespace Telegram.VirtualBuffer
                 }
                 else
                 {
-                    Window.Close();
+                    Dismiss();
                 }
             }
         }
@@ -160,11 +232,12 @@ namespace Telegram.VirtualBuffer
                     return;
                 }
 
-                var chat = _viewModel.Chat;
+                var viewModel = _draft.ViewModel;
+                var chat = viewModel.Chat;
                 bool guestBots = chat.Type is not ChatTypeSecret;
                 bool members = chat.Type is ChatTypeBasicGroup or ChatTypeSupergroup { IsChannel: false };
 
-                var collection = new UsernameCollection(_viewModel.ClientService, chat.Id, _viewModel.TopicId, result, index == 0, guestBots, members, false);
+                var collection = new UsernameCollection(viewModel.ClientService, chat.Id, viewModel.TopicId, result, index == 0, guestBots, members, false);
                 SetAutocomplete(collection, recycle: prev is UsernameCollection);
             }
             else if (entity == AutocompleteEntity.Hashtag)
@@ -174,7 +247,7 @@ namespace Telegram.VirtualBuffer
                     return;
                 }
 
-                var collection = new SearchHashtagsCollection(_viewModel.ClientService, result);
+                var collection = new SearchHashtagsCollection(Session.ClientService, result);
                 SetAutocomplete(collection, recycle: prev is SearchHashtagsCollection);
             }
             else
@@ -299,7 +372,7 @@ namespace Telegram.VirtualBuffer
 
         private void OnCancelClick(object sender, RoutedEventArgs e)
         {
-            Window.Close();
+            Dismiss();
         }
 
         private async void OnSendClick(object sender, RoutedEventArgs e)
@@ -319,67 +392,68 @@ namespace Telegram.VirtualBuffer
 
         private async Task SendAsync()
         {
-            if (_sending)
+            if (_draft is not { IsSending: false } draft)
             {
                 return;
             }
 
-            var window = Window;
             var text = TextField.GetFormattedText(clear: false, parseMarkdown: true);
             if (string.IsNullOrWhiteSpace(text?.Text))
             {
-                window.Close();
+                Dismiss();
                 return;
             }
 
-            _sending = true;
+            draft.IsSending = true;
 
-            var response = await _viewModel.SendTextAsync(text);
+            var response = await draft.ViewModel.SendTextAsync(text);
 
-            _sending = false;
-            _sent = response is Message;
+            draft.IsSending = false;
+            draft.IsSent = response is Message;
 
-            if (IsConnected && _sent)
+            // Closed in the meantime, and maybe open again for another message.
+            if (_draft != draft)
             {
-                window.Close();
+                UpdateDraft(draft, text);
             }
-            else if (IsConnected)
+            else if (draft.IsSent)
             {
-                window.Activate();
-                TextField.FocusInput(FocusState.Programmatic);
+                Dismiss();
             }
             else
             {
-                UpdateDraft(text);
+                Window.Activate();
+                TextField.FocusInput(FocusState.Programmatic);
             }
         }
 
-        private void UpdateDraft(FormattedText text)
+        private static void UpdateDraft(Draft draft, FormattedText text)
         {
-            if (_sent)
+            if (draft.IsSent)
             {
                 // Sending clears the chat's draft, including one that this window never showed.
-                if (_initialText == null && _previousDraft != null)
+                if (draft.InitialText == null && draft.Previous != null)
                 {
-                    SetDraft(_previousDraft);
+                    SetDraft(draft, draft.Previous);
                 }
             }
             else if (string.IsNullOrWhiteSpace(text?.Text))
             {
-                if (_initialText != null)
+                if (draft.InitialText != null)
                 {
-                    SetDraft(null);
+                    SetDraft(draft, null);
                 }
             }
-            else if (_previousDraft?.Content is not DraftMessageContentRichMessage && !AreFormattedTextsEqual(text, _initialText))
+            else if (draft.Previous?.Content is not DraftMessageContentRichMessage && !AreFormattedTextsEqual(text, draft.InitialText))
             {
-                SetDraft(new DraftMessage(_viewModel.ReplyTo, 0, new DraftMessageContentText(text, null), 0, null));
+                SetDraft(draft, new DraftMessage(draft.ViewModel.ReplyTo, 0, new DraftMessageContentText(text, null), 0, null));
             }
         }
 
-        private void SetDraft(DraftMessage draft)
+        private static void SetDraft(Draft draft, DraftMessage message)
         {
-            _viewModel.ClientService.Send(new SetChatDraftMessage(_viewModel.Chat.Id, _viewModel.OutgoingTopicId, draft));
+            var viewModel = draft.ViewModel;
+            viewModel.ClientService.Send(new SetChatDraftMessage(viewModel.Chat.Id, viewModel.OutgoingTopicId, message));
         }
 
         private static bool AreFormattedTextsEqual(FormattedText a, FormattedText b)

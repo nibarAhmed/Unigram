@@ -183,8 +183,60 @@ namespace Telegram.Navigation
         /// </summary>
         internal bool OpenMaximized { get; set; }
 
+        /// <summary>
+        /// Hidden to be shown again rather than closed. It doesn't keep the app running by itself.
+        /// </summary>
+        internal bool IsParked { get; private set; }
+
+        internal void Park()
+        {
+            IsParked = true;
+            _window.AppWindow.Hide();
+            ExitIfIdle();
+        }
+
+        /// <summary>
+        /// Lays out and renders a parked window where the user can't see it, so that its first
+        /// real show has nothing left to load.
+        /// </summary>
+        internal async void Prepare()
+        {
+            IsParked = true;
+            Win32.SetCloaked(_handle, true);
+            _window.AppWindow.Show(false);
+            _content?.UpdateLayout();
+
+            await Task.WhenAny(VisualUtilities.WaitForCompositionRenderedAsync(), Task.Delay(500));
+
+            if (IsParked && !_consolidated)
+            {
+                Park();
+                Win32.SetCloaked(_handle, false);
+            }
+        }
+
+        private void Unpark()
+        {
+            IsParked = false;
+            BackgroundMode.Leave();
+
+            // The monitor it was on may be gone.
+            if (DisplayArea.GetFromWindowId(_window.AppWindow.Id, DisplayAreaFallback.None) == null)
+            {
+                var area = DisplayArea.Primary.WorkArea;
+                _window.AppWindow.Move(new PointInt32(area.X, area.Y));
+            }
+
+            Win32.SetCloaked(_handle, false);
+        }
+
         public void Activate()
         {
+            if (IsParked)
+            {
+                Unpark();
+            }
+
             // Show as well as raise: the main window is hidden rather than closed while the
             // notification area icon is up, and this is how it comes back. Every step is a
             // different state it can be in, and none of them covers the others - a hidden window
@@ -341,6 +393,11 @@ namespace Telegram.Navigation
                 LifetimeService.Current.DropAbandonedLogin();
             }
 
+            if (!IsParked)
+            {
+                BackgroundMode.RequestTrim();
+            }
+
             ExitIfIdle();
             return Task.CompletedTask;
         }
@@ -355,7 +412,8 @@ namespace Telegram.Navigation
         /// </summary>
         internal static void ExitIfIdle()
         {
-            if (All.Count != 0)
+            var windows = Snapshot();
+            if (Array.Exists(windows, x => !x.IsParked))
             {
                 return;
             }
@@ -363,6 +421,14 @@ namespace Telegram.Navigation
             if (SystemTray.IsShowing())
             {
                 BackgroundMode.Enter();
+            }
+            else if (windows.Length > 0)
+            {
+                // The last one to close comes back here with none left.
+                foreach (var window in windows)
+                {
+                    _ = window.ConsolidateAsync();
+                }
             }
             else if (Program.BeginExit())
             {

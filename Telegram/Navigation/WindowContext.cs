@@ -1502,6 +1502,13 @@ namespace Telegram.Navigation
                 popupHost.PopupClosed();
             }
 
+#if WINUI3
+            if (IsParked)
+            {
+                return;
+            }
+#endif
+
             if (_content.Content is Control control)
             {
                 control.Focus(FocusState.Programmatic);

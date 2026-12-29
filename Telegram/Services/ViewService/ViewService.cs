@@ -47,6 +47,9 @@ namespace Telegram.Services
         public Func<WindowContext, UIElement> Content { get; set; }
 
         public string PersistedId { get; set; }
+
+        /// <summary>WinUI only: made ready without being shown, for a later Activate.</summary>
+        public bool IsParked { get; set; }
     }
 
     /// <summary>

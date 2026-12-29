@@ -30,6 +30,17 @@ namespace Telegram.Common
         // Enter and Leave both run on the UI thread, which every window shares.
         private static bool _throttled;
 
+        // Kept until a trim runs: a window opened within the delay cancels the one in progress.
+        private static volatile bool _trimPending;
+
+        /// <summary>Raised off the UI thread, once the process has given its pages back.</summary>
+        public static event Action Trimmed;
+
+        public static void RequestTrim()
+        {
+            _trimPending = true;
+        }
+
         public static void Enter()
         {
             // EcoQoS applies to every thread in the process, and a call's audio is one of them.
@@ -43,7 +54,10 @@ namespace Telegram.Common
             var epoch = Interlocked.Increment(ref _epoch);
             SetThrottled(true);
 
-            _ = TrimAsync(epoch);
+            if (_trimPending)
+            {
+                _ = TrimAsync(epoch);
+            }
         }
 
         public static void Leave()
@@ -72,6 +86,8 @@ namespace Telegram.Common
                 return;
             }
 
+            _trimPending = false;
+
             // Commit is unchanged and touched pages fault back in; what this changes is that
             // Windows can reclaim the rest without waiting for the app.
             if (!NativeMethods.SetProcessWorkingSetSizeEx(NativeMethods.GetCurrentProcess(), nuint.MaxValue, nuint.MaxValue, 0))
@@ -82,6 +98,8 @@ namespace Telegram.Common
             {
                 Logger.Info("Trimmed");
             }
+
+            Trimmed?.Invoke();
         }
 
         private static unsafe void SetThrottled(bool throttled)

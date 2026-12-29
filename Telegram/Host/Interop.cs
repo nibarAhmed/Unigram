@@ -184,6 +184,7 @@ namespace Telegram.Host
 
         // dwmapi.h. 38 is the documented 22H2+ attribute; 1029 is the undocumented one that
         // shipped first in 22000 and is the only way to get Mica on the original Windows 11.
+        public const int DWMWA_CLOAK = 13;
         public const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
         public const int DWMWA_SYSTEMBACKDROP_TYPE = 38;
         public const int DWMWA_MICA_EFFECT = 1029;
@@ -216,6 +217,13 @@ namespace Telegram.Host
 
             var value = dark ? 1 : 0;
             return DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref value, sizeof(int)) >= 0;
+        }
+
+        /// <summary>A cloaked window counts as visible, and is rendered, but isn't on screen.</summary>
+        public static void SetCloaked(IntPtr hwnd, bool cloaked)
+        {
+            var value = cloaked ? 1 : 0;
+            DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, ref value, sizeof(int));
         }
 
         public static bool SetBackdrop(IntPtr hwnd, bool enabled)
