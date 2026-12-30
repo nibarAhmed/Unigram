@@ -152,7 +152,6 @@ namespace Telegram.VirtualBuffer
 
         public static VirtualBufferHost Current { get; } = new();
 
-        private const double ComposerWidth = 540;
         private const double ToolWindowHeight = 500;
 
         private readonly VirtualBufferState _state = new();
@@ -165,9 +164,6 @@ namespace Telegram.VirtualBuffer
         private PrismSpeechEngine _prism;
         private OnlinePresence _presence;
         private Task<WindowContext> _activeWindow;
-
-        // Parked between uses, since building a window takes most of the time it takes to open one.
-        private QuickComposerWindow _composer;
         private int _activationEpoch;
         private bool _started;
         private bool _active;
@@ -1256,100 +1252,6 @@ namespace Telegram.VirtualBuffer
             viewModel.MessageSent += (s, args) => session.Resolve<INotificationsService>().PlaySound(SoundEffect.Sent);
             viewModel.SendFailed += (s, args) => Speak(Strings.VirtualBufferMessageNotSent, isHotkeyReply: true);
             return viewModel;
-        }
-
-        // The composer's pages went with the rest.
-        private void OnTrimmed()
-        {
-            _dispatcher?.TryEnqueue(() =>
-            {
-                var composer = _composer;
-                PrepareComposer();
-
-                // A new one has just been made ready, and a locked one shows the passcode instead.
-                if (_composer != composer || LifetimeService.Current.Passcode.IsLockscreenRequired)
-                {
-                    return;
-                }
-
-                if (_active && _activeWindow == null && !Array.Exists(WindowContext.Snapshot(), x => !x.IsParked))
-                {
-                    _composer?.Rehearse();
-                }
-            });
-        }
-
-        private async void PrepareComposer()
-        {
-            if (!_active || _activeWindow != null || LifetimeService.Current.Passcode.IsLockscreenRequired || GetActiveSession() is not { } session)
-            {
-                return;
-            }
-
-            try
-            {
-                if (HasComposerFor(session))
-                {
-                    return;
-                }
-
-                CloseComposer();
-                await session.Resolve<IViewService>().OpenAsync(new ViewServiceOptions
-                {
-                    Width = ComposerWidth,
-                    Height = ToolWindowHeight,
-                    Content = window => CreateComposer(window, session),
-                    IsParked = true
-                });
-            }
-            catch (Exception ex)
-            {
-                Logger.Error(ex);
-            }
-        }
-
-        private bool HasComposerFor(ISession session)
-        {
-            return _composer != null && _composer.Session == session && _composer.LanguageId == AppSettings.LanguagePackId;
-        }
-
-        private QuickComposerWindow CreateComposer(WindowContext window, ISession session)
-        {
-            window.Closed += OnComposerClosed;
-            return _composer = new QuickComposerWindow(window, session);
-        }
-
-        private void OnComposerClosed(object sender, EventArgs e)
-        {
-            if (_composer?.Window == sender)
-            {
-                _composer = null;
-            }
-        }
-
-        private void CloseComposer()
-        {
-            _composer?.Window.Close();
-        }
-
-        private async Task OpenComposerAsync(ISession session, Action<QuickComposerWindow, Action> open)
-        {
-            if (!HasComposerFor(session))
-            {
-                CloseComposer();
-                await OpenToolWindowAsync(session, string.Empty, ComposerWidth, (window, closed) =>
-                {
-                    var composer = CreateComposer(window, session);
-                    open(composer, closed);
-                    return composer;
-                });
-                return;
-            }
-
-            var previousHwnd = _hotkeys?.CaptureCurrentForeground() ?? IntPtr.Zero;
-            _activeWindow = Task.FromResult(_composer.Window);
-            open(_composer, () => OnToolWindowClosed(previousHwnd));
-            _composer.Window.Activate();
         }
 
         private void OnToolWindowClosed(IntPtr previousHwnd)
