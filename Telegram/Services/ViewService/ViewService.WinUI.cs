@@ -52,7 +52,14 @@ namespace Telegram.Services
                     context.OpenMaximized = WindowLayout.Restore((IntPtr)context.Handle, context.PersistedId);
                 }
 
-                context.Activate();
+                if (options.IsParked)
+                {
+                    context.Prepare();
+                }
+                else
+                {
+                    context.Activate();
+                }
 
                 return context;
             });

@@ -1467,6 +1467,14 @@ namespace Telegram.Navigation
                 return;
             }
 
+#if WINUI3
+            // The passcode box takes the focus, and would take it to a window nobody can see.
+            if (IsParked)
+            {
+                return;
+            }
+#endif
+
             if (_content?.Content is IPopupHost popupHost)
             {
                 popupHost.PopupOpened();
@@ -1501,6 +1509,13 @@ namespace Telegram.Navigation
             {
                 popupHost.PopupClosed();
             }
+
+#if WINUI3
+            if (IsParked)
+            {
+                return;
+            }
+#endif
 
             if (_content.Content is Control control)
             {
