@@ -319,6 +319,7 @@ if ($Unpackaged) {
     # to its binary by GUID: vcpkg's bin\ copy of a PDB is not always the build that shipped.
     # Microsoft's binaries name build-agent paths, and their PDBs are on its symbol server.
     $vcpkg = Join-Path $PSScriptRoot "vcpkg_installed\$arch-windows\$arch-windows\bin"
+    $xamlSymbols = if ($Xaml) { $Xaml } else { Join-Path $PSScriptRoot "Libraries\winui\$Platform" }
     $symbols = New-Object System.Collections.Generic.List[System.IO.FileInfo]
 
     foreach ($binary in $files | Where-Object Extension -in '.dll', '.exe') {
@@ -328,15 +329,15 @@ if ($Unpackaged) {
         }
 
         $name = Split-Path $codeView.Path -Leaf
-        $pdb = @((Join-Path $publish $name), $codeView.Path, (Join-Path $vcpkg $name)) |
+        $pdb = @((Join-Path $publish $name), $codeView.Path, (Join-Path $vcpkg $name), (Join-Path $xamlSymbols $name)) |
             Where-Object { [System.IO.Path]::IsPathRooted($_) -and (Test-Path -LiteralPath $_) -and (Get-PdbGuid $_) -eq $codeView.Guid } |
             Select-Object -First 1
 
         if ($pdb) {
             $symbols.Add((Get-Item -LiteralPath $pdb))
         }
-        elseif ($codeView.Path.StartsWith($PSScriptRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
-            throw "No PDB matching $($binary.Name) was found, although it was built here as $($codeView.Path)."
+        elseif ($binary.Name -eq 'Microsoft.ui.xaml.dll' -or $codeView.Path.StartsWith($PSScriptRoot, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "No PDB matching $($binary.Name) was found, although it is our own build, linked as $($codeView.Path)."
         }
     }
 
